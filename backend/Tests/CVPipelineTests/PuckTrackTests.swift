@@ -284,6 +284,30 @@ struct PuckTrackTests {
         #expect(track?.last?.t == timeOf(39))
     }
 
+    @Test("the puck is followed, not the stick that stays on screen longer after the shot")
+    func puckBeatsSlowStick() {
+        let frames = puckAndStick(stickAcross: 6, stickSeen: 60)
+
+        let flights = ShotFinder.flights(frames, towardNet: 1)
+        let track = flights.first.flatMap { PuckTrack.exact($0, frames: frames, towardNet: 1) }
+
+        #expect(flights.count == 1)
+        #expect(track?.count == 30)
+        #expect(track?.allSatisfy { $0.y == 700 } == true)
+    }
+
+    @Test("a hard shooter's stick, more than half as fast as the puck, still isn't followed")
+    func puckBeatsFastStick() {
+        let frames = puckAndStick(stickAcross: 15, stickSeen: 44)
+
+        let flights = ShotFinder.flights(frames, towardNet: 1)
+        let track = flights.first.flatMap { PuckTrack.exact($0, frames: frames, towardNet: 1) }
+
+        #expect(flights.count == 1)
+        #expect(track?.count == 30)
+        #expect(track?.allSatisfy { $0.y == 700 } == true)
+    }
+
     @Test("a shot seen in 5 frames gives no answer")
     func tooFewFrames() {
         let frames = puckFrames(5)
@@ -337,4 +361,14 @@ private func flight(from frames: [SpotFrame]) -> Flight {
     Flight(points: frames.flatMap { frame in
         frame.spots.map { TrackPoint(t: frame.time, x: $0.x, y: $0.y) }
     })
+}
+
+// The puck flies 25 pixels a frame for 30 frames. The stick starts just behind and below it and stays on screen longer.
+private func puckAndStick(stickAcross: Double, stickSeen: Int) -> [SpotFrame] {
+    (0..<max(30, stickSeen)).map { slot in
+        let s = Double(slot)
+        let puck = slot < 30 ? [Spot(x: 300 + 25 * s, y: 700, size: 100)] : []
+        let stick = slot < stickSeen ? [Spot(x: 280 + stickAcross * s, y: 760, size: 100)] : []
+        return SpotFrame(time: timeOf(slot), spots: puck + stick, changed: 100)
+    }
 }

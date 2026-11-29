@@ -18,7 +18,8 @@ enum PuckTrack {
         let end = max(first.t + secondsAfterStart, last.t + secondsAfterEnd)
         let nearby = frames.filter { $0.time >= first.t - secondsBefore && $0.time <= end }
 
-        guard var points = straightestLine(nearby, towardNet: direction, scale: scale) else { return nil }
+        // The flight went farthest toward the net, so it's the puck: the stick never gets that far, however long it's seen.
+        guard var points = straightestLine(nearby, towardNet: direction, scale: scale, through: flight.points) else { return nil }
         for _ in 0..<maxRounds {
             guard points.count >= minSightings else { return nil }
             let next = smoothRun(around: points, nearby, scale: scale)
@@ -28,15 +29,19 @@ enum PuckTrack {
         return points.count >= minSightings ? points : nil
     }
 
-    // Tries pairs of spots a few frames apart and keeps the fast line that passes closest to the most spots.
-    static func straightestLine(_ frames: [SpotFrame], towardNet direction: Double, scale: Double = 1) -> [TrackPoint]? {
+    // Tries pairs of spots a few frames apart and keeps the fast line that passes closest to the most spots. Given a flight,
+    // both spots of a pair must be its sightings.
+    static func straightestLine(_ frames: [SpotFrame], towardNet direction: Double, scale: Double = 1,
+                                through flight: [TrackPoint]? = nil) -> [TrackPoint]? {
         let fast = (speeds.lowerBound * min(1, scale))...(speeds.upperBound * max(1, scale)), reach = lineReach * max(1, scale)
+        let sightings = flight.map { Set($0.map { [$0.t, $0.x, $0.y] }) }
+        func onFlight(_ spot: Spot, _ time: Double) -> Bool { sightings?.contains([time, spot.x, spot.y]) ?? true }
         var best: [TrackPoint] = [], bestScore = 0.0
         for (index, frame) in frames.enumerated() {
-            for start in frame.spots {
+            for start in frame.spots where onFlight(start, frame.time) {
                 for gap in [3, 6, 10] where index + gap < frames.count {
                     let later = frames[index + gap], elapsed = later.time - frame.time
-                    for end in later.spots {
+                    for end in later.spots where onFlight(end, later.time) {
                         let speedX = (end.x - start.x) / elapsed, speedY = (end.y - start.y) / elapsed
                         guard direction * speedX > 0, fast.contains(hypot(speedX, speedY)),
                               abs(speedY) < maxRise * abs(speedX) else { continue }
