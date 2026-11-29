@@ -210,16 +210,16 @@ struct LiveShotReaderTests {
 
     // Starting from the net frame
 
-    @Test("when the posts can't be found, the live reader starts anyway with the taps as tapped")
-    func postsNotFound() throws {
-        let reader = try #require(LiveShotReader(netFrame: try grayCameraFrame(), taps: nov16FirstTaps, lens: iPhone))
+    @Test("the live reader starts from the corners it's given, without snapping them again")
+    func startsFromGivenCorners() throws {
+        let reader = try #require(LiveShotReader(firstFrame: try grayCameraFrame(), corners: nov16FirstTaps, lens: iPhone))
 
         #expect(reader.corners == nov16FirstTaps)
     }
 
-    @Test("4 taps in a straight line can't be a net, so the live reader doesn't start")
+    @Test("4 corners in a straight line can't be a net, so the live reader doesn't start")
     func tapsInALine() throws {
-        #expect(LiveShotReader(netFrame: try grayCameraFrame(), taps: inALine, lens: iPhone) == nil)
+        #expect(LiveShotReader(firstFrame: try grayCameraFrame(), corners: inALine, lens: iPhone) == nil)
     }
 }
 
@@ -260,30 +260,84 @@ struct LiveSpeedsTests {
         #expect(live.missed(run.afterStop).isEmpty)
     }
 
-    @Test("your 9 Nov 16 videos: the live reader finds the net on the frame 1 s in, past the wobble from tapping record",
+    @Test("your 9 Nov 16 videos: the live reader starts from the locked corners on the first picture and follows the net within 5 pixels",
           .enabled(if: realVideosRequested))
     func nov16NetFrame() async throws {
         for clip in try nov16Clips() {
             let url = rinkClips.appendingPathComponent(clip.clip)
-            let live = LiveSpeeds(taps: clip.net.taps, lens: iPhone, say: Heard().say)
+            let corners = try await locked(clip)
+            let live = LiveSpeeds(corners: corners, lens: iPhone, say: Heard().say)
             live.start(videoStart: 0)
-            do {
-                try await eachCameraFrame(url) { frame, time in
-                    guard time < 1.1 else { throw FrameFound() }
-                    live.frame(frame, time: time)
-                }
-            } catch is FrameFound {}
-            let netFrame = try #require(try await cameraFrame(url, at: 1.0))
-            let oneSecondIn = try #require(LiveShotReader(netFrame: netFrame, taps: clip.net.taps, lens: iPhone))
+            var first: [Vec2] = [], farthest = 0.0
+            try await eachCameraFrame(url) { frame, time in
+                live.frame(frame, time: time)
+                if first.isEmpty { first = live.corners }
+                farthest = max(farthest, zip(live.corners, corners).map { hypot($0.x - $1.x, $0.y - $1.y) }.max() ?? .infinity)
+            }
 
-            #expect(live.corners.count == 4, "\(clip.clip)")
-            #expect(live.corners == oneSecondIn.corners, "\(clip.clip)")
+            #expect(first == corners, "\(clip.clip)")
+            #expect(farthest <= 5, "\(clip.clip)")
         }
+    }
+
+    @Test("reading starts on the first picture from your locked corners, so a shot half a second in is said")
+    func startsOnFirstPicture() async throws {
+        let heard = Heard(), corners = netCorners(), live = followingLive(corners, heard)
+        live.start(videoStart: 0)
+        let camera = try NetCamera(corners: corners, marksMoved: Vec2(-5, 0))
+        camera.film(live, shots: [puckSpots(mph: 60, aim: lowShot, release: 0.5)], frames: 0..<360)
+        await settle()
+
+        #expect(live.corners == corners)
+        #expect(heard.speeds.count == 1)
+        #expect(live.said.allSatisfy { abs($0 - 0.5) <= 0.05 } && live.said.count == 1)
+    }
+
+    @Test("after the tripod turns a little, moving the net about 40 pixels right and 10 down, a 60 mph shot reads the same")
+    func turnedTripod() async throws {
+        func film(turning: Bool) async throws -> [ShotReading] {
+            let corners = netCorners(), live = followingLive(corners, Heard(), lane: turnLane)
+            live.start(videoStart: 0)
+            let camera = try NetCamera(corners: corners)
+            let shot = puckSpots(mph: 60, aim: lowShot, release: 3, camera: turning ? turnedPhone(1) : phone())
+            camera.film(live, shots: [shot], frames: 0..<1_008, netAt: { frame in
+                netCorners(turnedPhone(turning ? min(max(Double(frame - 480) / 48, 0), 1) : 0))
+            })
+            await settle()
+            return live.readings
+        }
+        let still = try await film(turning: false), turned = try await film(turning: true)
+        let stillShot = try #require(still.first), turnedShot = try #require(turned.first)
+
+        #expect(still.count == 1 && turned.count == 1)
+        #expect(abs(turnedShot.mph - stillShot.mph) <= 0.1, "still \(stillShot.mph), turned \(turnedShot.mph)")
+        #expect(hypot(turnedShot.hit.x - stillShot.hit.x, turnedShot.hit.y - stillShot.hit.y) <= 1)
+    }
+
+    @Test("the screen gets the net's corners for every picture, held while the net is hidden, and placed right on screen")
+    func cornersForTheScreen() throws {
+        let corners = netCorners(), live = followingLive(corners, Heard())
+        live.start(videoStart: 0)
+        let camera = try NetCamera(corners: corners)
+        var seen: [[Vec2]] = []
+        camera.film(live, shots: [], frames: 0..<480, hidden: 200..<224, after: { seen.append(live.corners) },
+                    moved: { Vec2(Double($0 / 10), 0) })
+        let looks = stride(from: 0, to: 480, by: NetTracker.checkEvery).filter { !(200..<224).contains($0) }
+        let screenSpot = ScreenTaps.screenPoint(of: Vec2(960, 540), screen: Vec2(844, 390))
+        func onNet(_ picture: Int) -> Bool {
+            let moved = Double(picture / 10)
+            return zip(seen[picture], corners).allSatisfy { found, start in abs(found.x - start.x - moved) <= 0.5 && abs(found.y - start.y) <= 0.5 }
+        }
+
+        #expect(seen.count == 480 && seen.allSatisfy { $0.count == 4 })
+        #expect(looks.allSatisfy(onNet))
+        #expect(seen[200..<224].allSatisfy { $0 == seen[199] })
+        #expect(abs(screenSpot.x - 422) <= 1e-9 && abs(screenSpot.y - 195) <= 1e-9)
     }
 
     @Test("4 taps in a straight line say nothing and don't crash")
     func badTaps() async throws {
-        let heard = Heard(), live = LiveSpeeds(taps: inALine, lens: iPhone, say: heard.say)
+        let heard = Heard(), live = LiveSpeeds(corners: inALine, lens: iPhone, say: heard.say)
         live.start(videoStart: 0)
         _ = try filmLive(live, [firstShot], frames: [204..<421])
         await settle()
@@ -353,7 +407,7 @@ struct LiveSpeedsTests {
           .enabled(if: realVideosRequested))
     func keepsUp() async throws {
         let clip = try #require(try nov16Clips().first)
-        let live = LiveSpeeds(taps: clip.net.taps, lens: iPhone, say: Heard().say)
+        let live = LiveSpeeds(corners: try await locked(clip), lens: iPhone, say: Heard().say)
         live.start(videoStart: 0)
         let clock = ContinuousClock()
         var spent = Duration.zero, frames = 0
@@ -436,7 +490,7 @@ struct LiveSpeedsTests {
           .enabled(if: realVideosRequested))
     func decisionFramesAreQuick() async throws {
         let clip = try #require(try nov16Clips().first)
-        let live = LiveSpeeds(taps: clip.net.taps, lens: iPhone, say: Heard().say)
+        let live = LiveSpeeds(corners: try await locked(clip), lens: iPhone, say: Heard().say)
         live.start(videoStart: 0)
         let clock = ContinuousClock()
         var slowest = Duration.zero
@@ -526,7 +580,7 @@ struct LiveSpeedsTests {
 
     @Test("4 taps in a straight line hand back nothing, without a crash")
     func badTapsHandBackNothing() throws {
-        let live = LiveSpeeds(taps: inALine, lens: iPhone, say: Heard().say)
+        let live = LiveSpeeds(corners: inALine, lens: iPhone, say: Heard().say)
         live.start(videoStart: 0)
         _ = try filmLive(live, [firstShot], frames: [204..<421])
 
@@ -567,7 +621,7 @@ struct LiveSpeedsTests {
         for clip in try nov16Clips() {
             let url = rinkClips.appendingPathComponent(clip.clip)
             let name = URL(fileURLWithPath: clip.clip).deletingPathExtension().lastPathComponent
-            let live = LiveSpeeds(taps: clip.net.taps, lens: iPhone, say: Heard().say)
+            let live = LiveSpeeds(corners: try await locked(clip), lens: iPhone, say: Heard().say)
             live.start(videoStart: 0)
             try await eachCameraFrame(url) { frame, time in live.frame(frame, time: time) }
             live.stop()
@@ -595,7 +649,7 @@ struct LiveSpeedsTests {
         for clip in try nov16Clips() {
             let url = rinkClips.appendingPathComponent(clip.clip)
             let name = URL(fileURLWithPath: clip.clip).deletingPathExtension().lastPathComponent
-            let heard = Heard(), live = LiveSpeeds(taps: clip.net.taps, lens: iPhone, say: heard.say)
+            let heard = Heard(), live = LiveSpeeds(corners: try await locked(clip), lens: iPhone, say: heard.say)
             live.start(videoStart: 0)
             try await eachCameraFrame(url) { frame, time in live.frame(frame, time: time) }
             live.stop()
@@ -989,6 +1043,99 @@ private func cameraFrame(_ url: URL, at wanted: Double) async throws -> CVPixelB
         }
     } catch is FrameFound {}
     return found
+}
+
+// A LiveSpeeds started from the corners and following the net, like the app's, but searching a small strip so the tests
+// stay quick.
+private func followingLive(_ corners: [Vec2], _ heard: Heard, lane: (rows: Range<Int>, columns: Range<Int>) = lane) -> LiveSpeeds {
+    LiveSpeeds(say: heard.say) { LiveShotReader(firstFrame: $0, corners: corners, lens: iPhone, readsLater: true, lane: lane) }
+}
+
+// The small strip, stretched to cover the pretend shots after the camera turns.
+private let turnLane: (rows: Range<Int>, columns: Range<Int>) = (lane.rows.lowerBound..<min(1080, lane.rows.upperBound + 20),
+                                                                  lane.columns.lowerBound..<min(1920, lane.columns.upperBound + 50))
+
+// The made-up phone turned part of the way (0 to 1) toward aiming 29 inches left and 3.5 lower, which moves the net about
+// 40 pixels right and 10 down, each corner a little differently.
+private func turnedPhone(_ share: Double) -> CameraPose {
+    phone(aim: Vec3(36 - 29 * share, 60, 20 - 3.5 * share))
+}
+
+// Where the phone sees the net's 4 corners.
+private func netCorners(_ camera: CameraPose = phone()) -> [Vec2] {
+    [Vec3(0, 0, 48), Vec3(72, 0, 48), Vec3(72, 0, 0), Vec3(0, 0, 0)].map { camera.pixel(of: $0) }
+}
+
+// The corners the app would lock before filming: the taps snapped onto the net in the clip's first frame.
+private func locked(_ clip: TappedClip) async throws -> [Vec2] {
+    let frame = try await cameraFrame(rinkClips.appendingPathComponent(clip.clip), at: 0)
+    return NetCorners.lock(frame, taps: clip.net.taps, lens: iPhone) ?? clip.net.taps
+}
+
+// A 1920×1080 camera picture with a dark mark on each of the net's corners and the dark puck, moved together when the
+// camera moves. Only what moved is repainted, so each frame costs a few thousand pixels.
+private final class NetCamera {
+    let frame: CVPixelBuffer
+    private let marks: [Vec2]
+    private var drawn: [(x: Int, y: Int, size: Int)] = []
+
+    init(corners: [Vec2], marksMoved: Vec2 = Vec2(0, 0)) throws {
+        marks = corners.map { $0 + marksMoved }
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, nil, &made)
+        frame = try #require(made)
+        CVPixelBufferLockBaseAddress(frame, [])
+        memset(CVPixelBufferGetBaseAddress(frame)!, 170, CVPixelBufferGetBytesPerRow(frame) * 1080)
+        CVPixelBufferUnlockBaseAddress(frame, [])
+    }
+
+    // Hands each frame to LiveSpeeds the way the camera does. `after` runs once each frame is handed over. netAt says where
+    // the net's corners are in each frame, when the camera turns; otherwise they move by `moved`, like the puck.
+    func film(_ live: LiveSpeeds, shots: [[Sighting]], frames: Range<Int>, hidden: Range<Int> = 0..<0,
+              after: () -> Void = {}, moved: (Int) -> Vec2 = { _ in Vec2(0, 0) }, netAt: ((Int) -> [Vec2])? = nil) {
+        var byFrame: [Int: [Vec2]] = [:]
+        for (t, spot) in shots.joined() { byFrame[Int((t * 240).rounded()), default: []].append(spot) }
+        for index in frames {
+            let shift = moved(index), net = netAt?(index) ?? marks.map { $0 + shift }
+            show(marks: hidden.contains(index) ? [] : net, puck: (byFrame[index] ?? []).map { $0 + shift })
+            live.frame(frame, time: Double(index) / 240)
+            after()
+        }
+    }
+
+    // Each mark is a 16-pixel square drawn with its exact share of each pixel, so a part-pixel move shows up.
+    private func show(marks: [Vec2], puck: [Vec2]) {
+        CVPixelBufferLockBaseAddress(frame, [])
+        defer { CVPixelBufferUnlockBaseAddress(frame, []) }
+        for square in drawn { paint(square, 170) }
+        drawn = marks.map(paintMark) + puck.map { (Int($0.x.rounded()) - 6, Int($0.y.rounded()) - 6, 12) }
+        for square in drawn.suffix(puck.count) { paint(square, 20) }
+    }
+
+    private func paintMark(_ middle: Vec2) -> (x: Int, y: Int, size: Int) {
+        let pixels = CVPixelBufferGetBaseAddress(frame)!.assumingMemoryBound(to: UInt8.self)
+        let rowLength = CVPixelBufferGetBytesPerRow(frame)
+        let left = middle.x - 8, right = middle.x + 8, top = middle.y - 8, bottom = middle.y + 8
+        let x0 = Int((left - 0.5).rounded(.down)), y0 = Int((top - 0.5).rounded(.down))
+        for y in max(y0, 0)...min(y0 + 18, 1079) {
+            let down = max(0, min(bottom, Double(y) + 0.5) - max(top, Double(y) - 0.5))
+            for x in max(x0, 0)...min(x0 + 18, 1919) {
+                let across = max(0, min(right, Double(x) + 0.5) - max(left, Double(x) - 0.5))
+                memset(pixels + y * rowLength + x * 4, Int32((170 - 150 * across * down).rounded()), 3)
+            }
+        }
+        return (x0, y0, 19)
+    }
+
+    private func paint(_ square: (x: Int, y: Int, size: Int), _ value: UInt8) {
+        let pixels = CVPixelBufferGetBaseAddress(frame)!.assumingMemoryBound(to: UInt8.self)
+        let rowLength = CVPixelBufferGetBytesPerRow(frame)
+        for y in max(square.y, 0)..<min(square.y + square.size, 1080) {
+            for x in max(square.x, 0)..<min(square.x + square.size, 1920) {
+                memset(pixels + y * rowLength + x * 4, Int32(value), 3)
+            }
+        }
+    }
 }
 
 // A plain gray 1920×1080 frame in the camera's 420 format: no net to find.

@@ -11,7 +11,10 @@ struct LiveShotReader {
     private var logic: ShotLogic
     private var lastFrame = -Double.infinity
     private var lostSinceLast = 0
-    private(set) var corners: [Vec2] = []  // the net's corners, once moved onto the posts in the net frame
+    private var tracker: NetTracker?
+    private var lens: Lens?
+    private var followed: [(time: Double, corners: [Vec2])] = []  // the net's corners in each recent frame
+    private(set) var corners: [Vec2] = []  // the net's corners in the newest frame
 
     init(lane: (rows: Range<Int>, columns: Range<Int>), pose: CameraPose, scale: Double, readsLater: Bool = false) {
         finder = FastFramesBack(rows: lane.rows, columns: lane.columns, scale: scale)
@@ -19,25 +22,33 @@ struct LiveShotReader {
                           readsLater: readsLater)
     }
 
-    // Starts from the frame ShotReader.netFrameTime into the video, the one ShotReader.read uses: moves the taps onto the
-    // posts (keeping them as tapped when the posts can't be found), places the phone and picks the strip to search. No
-    // answer means the taps can't be a net. readsLater: decided shots are handed back by takeDecided for `fitter`.
-    init?(netFrame: CVPixelBuffer, taps: [Vec2], lens: Lens, readsLater: Bool = false) {
-        CVPixelBufferLockBaseAddress(netFrame, .readOnly)
-        let picture = Picture(frame: netFrame, around: taps)
-        CVPixelBufferUnlockBaseAddress(netFrame, .readOnly)
-        let corners = NetCorners.refine(taps, picture: picture) ?? taps
+    // Starts on the first frame from the corners the player locked, without snapping them again, and follows the net from
+    // there. Places the phone and picks the strip to search, unless a strip is given. No answer means the corners can't be
+    // a net. readsLater: decided shots are handed back by takeDecided for `fitter`.
+    init?(firstFrame: CVPixelBuffer, corners: [Vec2], lens: Lens, readsLater: Bool = false,
+          lane: (rows: Range<Int>, columns: Range<Int>)? = nil) {
         guard let pose = CameraPose(corners: corners, lens: lens) else { return nil }
-        self.init(lane: ShotReader.lane(corners: corners, pose: pose), pose: pose, scale: ShotReader.netScale(corners),
+        self.init(lane: lane ?? ShotReader.lane(corners: corners, pose: pose), pose: pose, scale: ShotReader.netScale(corners),
                   readsLater: readsLater)
+        CVPixelBufferLockBaseAddress(firstFrame, .readOnly)
+        tracker = Plane(frame: firstFrame).map { NetTracker(start: $0, corners: corners) }
+        CVPixelBufferUnlockBaseAddress(firstFrame, .readOnly)
         self.corners = corners
+        self.lens = lens
     }
 
     var fitter: ShotLogic.Fitter { logic.fitter }
 
-    // The shots decided since the last call, when reading later.
+    // The shots decided since the last call, when reading later. Each is measured from where the net sat when the puck was
+    // first seen, before the shot could hit it.
     mutating func takeDecided() -> [ShotLogic.Decided] {
-        logic.takeDecided()
+        logic.takeDecided().map { shot in
+            var shot = shot
+            if let lens, let seen = shot.flight.first?.t, let then = followed.last(where: { $0.time <= seen }) {
+                shot.pose = CameraPose(corners: then.corners, lens: lens)
+            }
+            return shot
+        }
     }
 
     // Every shot so far, said out loud or held back, for comparing with the after-Stop read.
@@ -52,6 +63,11 @@ struct LiveShotReader {
     mutating func feed(_ frame: CVPixelBuffer, time: Double) -> [ShotReading] {
         CVPixelBufferLockBaseAddress(frame, .readOnly)
         let spots = finder.add(frame, time: time)
+        if let picture = Plane(frame: frame), let found = tracker?.step(picture) {
+            corners = found
+            followed.append((time, found))
+            if followed.count > 1_440 { followed.removeFirst(720) }  // keeps at least 3 s, as long as a shot stays undecided
+        }
         CVPixelBufferUnlockBaseAddress(frame, .readOnly)
         return step(spots, time)
     }

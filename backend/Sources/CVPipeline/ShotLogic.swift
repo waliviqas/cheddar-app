@@ -24,6 +24,7 @@ struct ShotLogic {
     // A decided shot not yet read: everything the speed math needs, so it can run off the camera's line.
     struct Decided: Sendable {
         let flight: [TrackPoint], frames: [SpotFrame], losses: [Loss], capped: Bool, decidedAt: Double
+        var pose: CameraPose?  // where the phone was for this shot, when the net has been followed; otherwise the reader's
     }
 
     // Frames the camera lost, from the frame before them, near a decided shot.
@@ -36,6 +37,7 @@ struct ShotLogic {
         let pose: CameraPose, scale: Double, direction: Double
 
         func note(_ shot: Decided) -> Note {
+            let pose = shot.pose ?? self.pose, direction = shot.pose.map(ShotReader.towardNet) ?? self.direction
             let track = PuckTrack.exact(Flight(points: shot.flight), frames: shot.frames, towardNet: direction, scale: scale)
             let fit = track.flatMap { ShotFit.read($0, pose: pose) }
             // Frames lost after the puck was last seen (plus 6 frames) can't change its speed, so they don't hold it back.

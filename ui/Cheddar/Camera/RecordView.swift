@@ -89,8 +89,11 @@ struct RecordView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(coordinateSpace: .named(Self.screen)) { spot in model.tap(spot, screen: geometry.size) }
-                if model.phase != .tapping || model.netLocked, let outline = model.outline {
-                    NetGridOverlay(corners: outline)
+                if model.phase != .tapping || model.netLocked {
+                    // While filming, the grid is drawn again at every screen refresh, following the net.
+                    TimelineView(.animation(paused: model.phase != .recording)) { _ in
+                        if let outline = model.outline { NetGridOverlay(outline: outline) }
+                    }
                 }
                 ForEach(model.taps.indices, id: \.self) { index in
                     CornerRing(color: model.taps.count == 4 && !model.netLocked && !model.locking ? Theme.goalRed : Theme.cheddar,

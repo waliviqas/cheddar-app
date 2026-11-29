@@ -28,6 +28,7 @@ final class RecordViewModel {
     private(set) var locking = false
     private var lockAttempts = 0
     private var screen = CGSize.zero
+    private var bends = (left: 0.0, right: 0.0)  // how round the locked net's top corners are, in inches
     private var live: LiveSpeeds?  // says each speed while filming
     let recorder = ShotRecorder()
     private let onSession: ((Session) -> Void)?  // nil for a guest
@@ -36,9 +37,16 @@ final class RecordViewModel {
         self.onSession = onSession
     }
 
-    // The corners on the screen, top-left, top-right, bottom-right, bottom-left, once all 4 are in.
-    var outline: [CGPoint]? {
-        ScreenTaps.ordered(taps.map { Vec2($0.x, $0.y) })?.map { CGPoint(x: $0.x, y: $0.y) }
+    // The net's outline on the screen, once all 4 corners are in: where the reader is following the net while filming,
+    // otherwise the corners as placed. A locked net's rounded top corners are drawn too.
+    var outline: NetOutline? {
+        if phase == .recording, let followed = live?.corners, followed.count == 4 {
+            let size = Vec2(screen.width, screen.height)
+            return NetOutline(corners: followed.map { ScreenTaps.screenPoint(of: $0, screen: size) }, leftBend: bends.left,
+                              rightBend: bends.right)
+        }
+        guard let ordered = ScreenTaps.ordered(taps.map { Vec2($0.x, $0.y) }) else { return nil }
+        return NetOutline(corners: ordered, leftBend: netLocked ? bends.left : 0, rightBend: netLocked ? bends.right : 0)
     }
 
     // The net's corners in the video, once all 4 are in.
@@ -85,6 +93,7 @@ final class RecordViewModel {
         recorder.nextFrame { frame in
             let nudged = frame.map { ModelCorners.nudge(corners, in: $0) } ?? corners
             let locked = NetCorners.lock(frame, taps: nudged, lens: lens) ?? NetCorners.lock(frame, taps: corners, lens: lens)
+            let shape = locked.flatMap { corners in frame.map { NetOutline.fit(corners: corners, frame: $0) } }
             Task { @MainActor [weak self] in
                 guard let self, attempt == self.lockAttempts else { return }
                 self.locking = false
@@ -92,6 +101,7 @@ final class RecordViewModel {
                     self.netLocked = false
                     return
                 }
+                self.bends = (shape?.leftBend ?? 0, shape?.rightBend ?? 0)
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {  // the rings glide onto the corners
                     self.taps = locked.map {
                         let point = ScreenTaps.screenPoint(of: $0, screen: screen)
@@ -114,7 +124,7 @@ final class RecordViewModel {
         phase = .recording
         live = nil
         if let corners, let lens = PhoneLens.lens(fieldOfView: recorder.fieldOfView) {
-            live = LiveSpeeds(taps: corners, lens: lens)
+            live = LiveSpeeds(corners: corners, lens: lens)
         }
         SpeedVoice.shared.startRecording()
         recorder.beginRecording(live: live) { [weak self] url in

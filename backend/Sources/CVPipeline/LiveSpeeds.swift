@@ -6,8 +6,8 @@ This class's only job is: while the player films, hand each camera frame to the 
 the moment it's read, then after Stop hand back the session's shots: each shot said live keeps its live reading, and the
 after-Stop reading fills in any shot it never said.
 
-Reading starts on the frame 1 s in, where the after-Stop reader finds the net, past the wobble from tapping record. The
-camera hands frames over on its own background line. The voice lives on the main line, so speeds are passed there.
+Reading starts on the first frame, from the corners the player locked, and follows the net from there. The camera hands
+frames over on its own background line. The voice lives on the main line, so speeds are passed there.
 */
 public final class LiveSpeeds: @unchecked Sendable {
     private let makeReader: (CVPixelBuffer) -> LiveShotReader?
@@ -22,9 +22,9 @@ public final class LiveSpeeds: @unchecked Sendable {
     private var saidReadings: [ShotReading] = []
     private var handedOver = 0
 
-    public convenience init(taps: [Vec2], lens: Lens,
+    public convenience init(corners: [Vec2], lens: Lens,
                             say: @escaping @MainActor @Sendable ([Double]) -> Void = { SpeedVoice.shared.say($0) }) {
-        self.init(say: say, netFrameTime: ShotReader.netFrameTime) { LiveShotReader(netFrame: $0, taps: taps, lens: lens, readsLater: true) }
+        self.init(say: say) { LiveShotReader(firstFrame: $0, corners: corners, lens: lens, readsLater: true) }
     }
 
     init(say: @escaping @MainActor @Sendable ([Double]) -> Void, netFrameTime: Double = 0,
@@ -50,8 +50,8 @@ public final class LiveSpeeds: @unchecked Sendable {
     // How many shots have been handed to the speed math, for checking the camera's line never waits on it.
     var decisions: Int { lock.withLock { handedOver } }
 
-    // The net's corners the live reader found, once it has started.
-    var corners: [Vec2] { lock.withLock { reader?.corners ?? [] } }
+    // Where the net's corners are in the newest frame, for drawing the grid on it. None before the first frame.
+    public var corners: [Vec2] { lock.withLock { reader?.corners ?? [] } }
 
     // The video started. videoStart is its first frame on the phone's clock when the phone says (iOS 18.2 and newer);
     // without it, the video's time counts from the next frame.

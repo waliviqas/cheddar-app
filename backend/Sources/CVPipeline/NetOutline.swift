@@ -1,3 +1,4 @@
+import CoreVideo
 import Foundation
 import simd
 
@@ -32,6 +33,13 @@ public struct NetOutline: Equatable, Sendable {
             return bend < height / post ? 0 : bend
         }
         return NetOutline(corners: corners, leftBend: bend(onLeft: true), rightBend: bend(onLeft: false))
+    }
+
+    // The same from a camera frame, the live camera's 420 or a saved video's.
+    public static func fit(corners: [Vec2], frame: CVPixelBuffer) -> NetOutline {
+        CVPixelBufferLockBaseAddress(frame, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
+        return fit(corners: corners, picture: Picture(frame: frame))
     }
 
     // From the left post's straight edge around to the crossbar's, in pixels.
