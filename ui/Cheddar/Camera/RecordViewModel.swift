@@ -24,7 +24,8 @@ final class RecordViewModel {
     private(set) var phase: Phase = .tapping
     private(set) var cameraReady = false
     private(set) var taps: [CGPoint] = []  // where the player put the net's corners, in screen points
-    private(set) var netLocked = false  // the dots are on the net and make a real 6×4 net, so Record can come up
+    private(set) var netLocked = false  // the dots make a real 6×4 net, so Record can come up
+    private(set) var netSnapped = false  // the locked dots were snapped onto the posts, not just kept where they were placed
     private(set) var locking = false
     private var lockAttempts = 0
     private var screen = CGSize.zero
@@ -77,13 +78,20 @@ final class RecordViewModel {
     func move(_ index: Int, to spot: CGPoint) {
         guard phase == .tapping, taps.indices.contains(index) else { return }
         taps[index] = spot
-        netLocked = false
+        stopLocking()
     }
 
     // Takes back the last corner.
     func undo() {
         guard phase == .tapping, !taps.isEmpty else { return }
         taps.removeLast()
+        stopLocking()
+    }
+
+    // Unlocks the net and drops any lock still being worked out, so it can't land on dots the player has since moved.
+    private func stopLocking() {
+        lockAttempts += 1
+        locking = false
         netLocked = false
     }
 
@@ -96,8 +104,10 @@ final class RecordViewModel {
         locking = true
         recorder.nextFrame { frame in
             let nudged = frame.map { ModelCorners.nudge(corners, in: $0) } ?? corners
-            let locked = NetCorners.lock(frame, taps: nudged, lens: lens) ?? NetCorners.lock(frame, taps: corners, lens: lens)
-            let shape = locked.flatMap { corners in frame.map { NetOutline.fit(corners: corners, frame: $0) } }
+            // Dots snapped onto the posts win, whether they started from the net finder's spots or the taps.
+            let tries = [NetCorners.snap(frame, taps: nudged, lens: lens), NetCorners.snap(frame, taps: corners, lens: lens)].compactMap { $0 }
+            let locked = tries.first { $0.snapped } ?? tries.first
+            let shape = locked.flatMap { locked in frame.map { NetOutline.fit(corners: locked.corners, frame: $0) } }
             Task { @MainActor [weak self] in
                 guard let self, attempt == self.lockAttempts else { return }
                 self.locking = false
@@ -106,8 +116,9 @@ final class RecordViewModel {
                     return
                 }
                 self.bends = (shape?.leftBend ?? 0, shape?.rightBend ?? 0)
+                self.netSnapped = locked.snapped
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {  // the rings glide onto the corners
-                    self.taps = locked.map {
+                    self.taps = locked.corners.map {
                         let point = ScreenTaps.screenPoint(of: $0, screen: screen)
                         return CGPoint(x: point.x, y: point.y)
                     }

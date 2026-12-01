@@ -536,6 +536,32 @@ struct NetCornersTests {
         #expect(NetCorners.lock(blank, taps: nov16CarefulTaps, lens: iPhone) == nov16CarefulTaps)
     }
 
+    @Test("dots a finger-width (12 px) from the posts snap onto them, and it says they snapped")
+    func snapSaysSnapped() throws {
+        let taps = zip(straightOnCorners, [Vec2(12, 0), Vec2(0, 12), Vec2(-12, 0), Vec2(0, -12)]).map { $0 + $1 }
+        let locked = try #require(NetCorners.snap(straightOnNetPicture(), taps: taps, lens: iPhone))
+
+        #expect(locked.snapped)
+        #expect(zip(locked.corners, straightOnCorners).allSatisfy { simd_distance($0, $1) <= 1 }, "\(locked.corners)")
+    }
+
+    @Test("dots 60 px from the posts, farther than the snap reaches, stay where you put them, and it says they didn't snap")
+    func snapSaysNotSnapped() throws {
+        let taps = straightOnCorners.map { $0 + Vec2(60, 0) }
+        let locked = try #require(NetCorners.snap(straightOnNetPicture(), taps: taps, lens: iPhone))
+
+        #expect(!locked.snapped)
+        #expect(locked.corners == taps)
+    }
+
+    @Test("with no picture, your dots stay where you tapped, and it says they didn't snap")
+    func snapWithoutAPicture() throws {
+        let locked = try #require(NetCorners.snap(nil as Picture?, taps: nov16CarefulTaps, lens: iPhone))
+
+        #expect(!locked.snapped)
+        #expect(locked.corners == nov16CarefulTaps)
+    }
+
     @Test("your Nov 16 nets: dots nudged a finger-width (12 px) lock within 6 px of your careful taps on the 8 of 9 where the posts can be found",
           .enabled(if: realVideosRequested))
     func nov16RoughTapsLock() async throws {
@@ -582,6 +608,9 @@ private let barLeft = Vec2(100, 107), barRight = Vec2(500, 107), longBarRight = 
 private let netTaps = [Vec2(108, 108), Vec2(503, 108), Vec2(503, 408), Vec2(108, 408)]
 private let netCorners = [Vec2(111.5, 111.5), Vec2(499.5, 111.5), Vec2(499.5, 408), Vec2(111.5, 408)]
 private let iPhone = Lens(zoom: 1470.2, centerX: 960, centerY: 540)
+// The opening of straightOnNetPicture: 444 by 296.5 pixels, the shape of a 72 by 48 inch net seen straight on, low
+// enough in the picture that the phone sits on a 5 ft tripod about 20 ft out.
+private let straightOnCorners = [Vec2(699.5, 599.5), Vec2(1143.5, 599.5), Vec2(1143.5, 896), Vec2(699.5, 896)]
 private let nov16CarefulTaps = [Vec2(1579.4, 538.2), Vec2(1812.8, 562.6), Vec2(1806.8, 926.0), Vec2(1575.8, 807.0)]
 private let realVideosRequested = ProcessInfo.processInfo.environment["CHEDDAR_REAL_VIDEOS"] == "1"
 private let rinkClips = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -632,6 +661,15 @@ private func findRed(_ red: ClosedRange<Int>..., expectedAt guess: Int, postHeig
 
 private func isRun(_ found: (Int, Int)?, _ start: Int, _ end: Int) -> Bool {
     found?.0 == start && found?.1 == end
+}
+
+// A red net seen straight on, its 12-pixel posts and crossbar on a light floor, so its 4 corners make a real 6×4 net.
+private func straightOnNetPicture() -> Picture {
+    paintedPicture(1920, 1080) { x, y in
+        if (588..<896).contains(y) && ((688..<700).contains(x) || (1144..<1156).contains(x)) { return frameRed }
+        if (588..<600).contains(y) && (688..<1156).contains(x) { return frameRed }
+        return lightFloor
+    }
 }
 
 private func paintedPicture(_ width: Int, _ height: Int, _ paint: (Int, Int) -> Paint) -> Picture {

@@ -7,8 +7,8 @@ screen that opened this one; a guest sees each shot's speed here, and anyone wit
 */
 struct RecordView: View {
     @State private var model: RecordViewModel
-    @State private var dragFrom: CGPoint?  // where the dragged corner was when the finger went down
-    @State private var dragged: Int?  // the corner under the finger, so its ring shows a crosshair
+    @State private var dragFrom: (finger: CGPoint, dot: CGPoint)?  // where the finger went down, and where its corner was then
+    @GestureState private var dragged: Int?  // the corner under the finger, so its ring shows a crosshair; clears itself when the drag ends or is cut off
     @State private var askingHeight = false
     @State private var heightText = ""  // what the player is typing for the phone's height, in inches
     @Environment(\.dismiss) private var dismiss
@@ -73,7 +73,9 @@ struct RecordView: View {
     private var cornerHint: String {
         if model.taps.count < 4 { return "Tap the 4 corners of the net · \(model.taps.count) of 4" }
         if model.locking { return "Finding the net…" }
-        if model.netLocked { return "Locked on the net · tap the check" }
+        if model.netLocked {
+            return model.netSnapped ? "Locked on the net · tap the check" : "Couldn't find the posts · drag the dots onto their inside corners"
+        }
         return "Drag the red dots onto the inside corners of the posts"
     }
 
@@ -122,22 +124,22 @@ struct RecordView: View {
             .coordinateSpace(.named(Self.screen))
         }
         .ignoresSafeArea()
+        .onChange(of: dragged) { before, now in
+            if before != nil && now == nil { model.lockNet() }  // the finger lifted, or the drag was cut off
+        }
     }
 
-    // Moves a corner with the finger without jumping it under the finger's middle.
+    // Moves a corner with the finger without jumping it under the finger's middle. Each new touch starts from where its own
+    // corner is now, even when the last drag was cut off before the finger lifted.
     private func drag(_ index: Int) -> some Gesture {
         DragGesture(coordinateSpace: .named(Self.screen))
+            .updating($dragged) { _, corner, _ in corner = index }
             .onChanged { drag in
-                let from = dragFrom ?? model.taps[index]
-                dragFrom = from
-                dragged = index
+                if dragFrom?.finger != drag.startLocation { dragFrom = (drag.startLocation, model.taps[index]) }
+                guard let from = dragFrom?.dot else { return }
                 model.move(index, to: CGPoint(x: from.x + drag.translation.width, y: from.y + drag.translation.height))
             }
-            .onEnded { _ in
-                dragFrom = nil
-                dragged = nil
-                model.lockNet()
-            }
+            .onEnded { _ in dragFrom = nil }
     }
 
     // Undo takes back the last corner; the check, once all 4 are in, sets them and brings up the record button.

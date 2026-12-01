@@ -169,21 +169,31 @@ public enum NetCorners {
         max(abs(taps[3].y - taps[0].y), abs(taps[2].y - taps[1].y))
     }
 
-    // The net's corners for the reader: the taps moved onto the net, or kept as tapped when the posts can't be found. No
-    // answer means they can't be a 6×4 net, so the app keeps Record blocked.
-    static func lock(_ picture: Picture?, taps: [Vec2], lens: Lens) -> [Vec2]? {
-        let corners = picture.flatMap { refine(taps, picture: $0) } ?? taps
-        return CameraPose(corners: corners, lens: lens) == nil ? nil : corners
+    // The net's corners for the reader, and whether they were snapped onto the posts: false when the posts can't be found
+    // near the taps, so they're kept as tapped. No answer means they can't be a 6×4 net, so the app keeps Record blocked.
+    static func snap(_ picture: Picture?, taps: [Vec2], lens: Lens) -> (corners: [Vec2], snapped: Bool)? {
+        let snapped = picture.flatMap { refine(taps, picture: $0) }
+        let corners = snapped ?? taps
+        return CameraPose(corners: corners, lens: lens) == nil ? nil : (corners, snapped != nil)
     }
 
     // The same from a camera frame, the live camera's 420 or a saved video's. With no frame, only the net check runs.
-    public static func lock(_ frame: CVPixelBuffer?, taps: [Vec2], lens: Lens) -> [Vec2]? {
+    public static func snap(_ frame: CVPixelBuffer?, taps: [Vec2], lens: Lens) -> (corners: [Vec2], snapped: Bool)? {
         let picture = frame.map { frame in
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             defer { CVPixelBufferUnlockBaseAddress(frame, .readOnly) }
             return Picture(frame: frame)
         }
-        return lock(picture, taps: taps, lens: lens)
+        return snap(picture, taps: taps, lens: lens)
+    }
+
+    // The net's corners alone, snapped or kept as tapped.
+    static func lock(_ picture: Picture?, taps: [Vec2], lens: Lens) -> [Vec2]? {
+        snap(picture, taps: taps, lens: lens)?.corners
+    }
+
+    public static func lock(_ frame: CVPixelBuffer?, taps: [Vec2], lens: Lens) -> [Vec2]? {
+        snap(frame, taps: taps, lens: lens)?.corners
     }
 
     // Where a post meets the ground: walking down just inside its inner edge, the first row where the post's own color gives
