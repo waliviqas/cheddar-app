@@ -14,7 +14,7 @@ public enum NetCorners {
     private static let minWidthShare = 0.015, maxWidthShare = 0.11, searchShare = 0.1
     private static let searchBoxShare = 0.2, maxMoveShare = 0.15
     private static let postCornerShare = 0.08, barCornerShare = 0.12
-    private static let colorChange = 25.0, keptBottomTap = 6.0
+    private static let footColorChange = 25.0, keptBottomTap = 6.0
 
     // x = a + b * y for posts, y = a + b * x for the crossbar.
     struct Line {
@@ -94,43 +94,23 @@ public enum NetCorners {
         return width >= postHeight * minWidthShare && width <= postHeight * maxWidthShare ? (start, end) : nil
     }
 
-    // Marks the pixels near the taps that could be the frame, whatever its color: stretches across a row or down a column
-    // with a sharp color change on both sides and about the width of a post.
+    // Marks the pixels near the taps that could be the frame: red in sun, red in blue shade, or very dark.
     static func postMask(_ picture: Picture, around taps: [Vec2]) -> Mask {
         var on = [Bool](repeating: false, count: picture.width * picture.height)
-        let postHeight = tallestPost(taps), pad = (postHeight * searchBoxShare).rounded()
+        let pad = (tallestPost(taps) * searchBoxShare).rounded()
         let across = taps.map(\.x), down = taps.map(\.y)
         let left = max(0, Int(across.min()! - pad)), right = min(picture.width, Int(across.max()! + pad))
         let top = max(0, Int(down.min()! - pad)), bottom = min(picture.height, Int(down.max()! + pad))
         guard left < right, top < bottom else { return Mask(width: picture.width, height: picture.height, on: on) }
 
-        let widths = postHeight * minWidthShare...postHeight * maxWidthShare
-        func color(_ x: Int, _ y: Int) -> SIMD3<Double>? {
-            picture.color(x, y).map { SIMD3(Double($0.r), Double($0.g), Double($0.b)) }
-        }
         for y in top..<bottom {
-            for stretch in standouts(left..<right, widths: widths, color: { color($0, y) }) {
-                for x in stretch { on[y * picture.width + x] = true }
-            }
-        }
-        for x in left..<right {
-            for stretch in standouts(top..<bottom, widths: widths, color: { color(x, $0) }) {
-                for y in stretch { on[y * picture.width + x] = true }
+            for x in left..<right {
+                guard let (r, g, b) = picture.color(x, y) else { continue }
+                let brightness = (r + g + b) / 3
+                on[y * picture.width + x] = ((r + b) / 2 - g >= 10 && r - g >= 8 && brightness < 150) || brightness < 30
             }
         }
         return Mask(width: picture.width, height: picture.height, on: on)
-    }
-
-    // The stretches of a line inside the range that a sharp color change bounds on both sides, if they're a believable width.
-    static func standouts(_ range: Range<Int>, widths: ClosedRange<Double>, color: (Int) -> SIMD3<Double>?) -> [ClosedRange<Int>] {
-        var stretches: [ClosedRange<Int>] = [], start: Int?
-        for index in range.lowerBound...range.upperBound {
-            guard let here = color(index) else { start = nil; continue }
-            guard let before = color(index - 1), simd_distance(here, before) > colorChange else { continue }
-            if let first = start, widths.contains(Double(index - first)) { stretches.append(first...(index - 1)) }
-            start = index < range.upperBound ? index : nil
-        }
-        return stretches
     }
 
     // Walks down a post between its two taps, skipping the rounded corners, and measures both edges in each row.
@@ -208,7 +188,7 @@ public enum NetCorners {
         var post: [SIMD3<Double>] = [], changed = 0
         for y in Int((tap.y - reach).rounded())...Int((tap.y + reach).rounded()) {
             guard let here = color(at: y) else { break }
-            if post.count >= 8, simd_distance(here, post.suffix(8).reduce(.zero, +) / 8) > colorChange {
+            if post.count >= 8, simd_distance(here, post.suffix(8).reduce(.zero, +) / 8) > footColorChange {
                 changed += 1
                 if changed == 2 {
                     let foot = Double(y) - 1.5

@@ -123,69 +123,97 @@ struct NetCornersTests {
         #expect(findRed(161...171, expectedAt: 100, postHeight: 600) == nil)
     }
 
-    @Test("a white net on dark asphalt gets the same corners")
-    func whiteNetOnAsphalt() {
-        let picture = netPicture(frame: Paint(240, 240, 240), background: Paint(70, 70, 70))
-
-        #expect(isClose(NetCorners.refine(netTaps, picture: picture), to: netCorners))
+    @Test("a sunlit red post counts")
+    func sunlitRed() {
+        #expect(isCounted(Paint(180, 40, 40)))
     }
 
-    @Test("orange, yellow, blue and steel-gray nets get the same corners")
-    func otherFrameColors() {
-        for frame in [Paint(235, 110, 30), Paint(230, 200, 40), Paint(30, 70, 190), Paint(150, 150, 155)] {
-            #expect(isClose(NetCorners.refine(netTaps, picture: netPicture(frame: frame)), to: netCorners))
-        }
+    @Test("a shaded red post counts")
+    func shadedRed() {
+        #expect(isCounted(Paint(90, 60, 100)))
     }
 
-    @Test("a frame the same color as the floor gives no answer")
-    func frameLikeTheFloor() {
-        #expect(NetCorners.refine(netTaps, picture: netPicture(frame: lightFloor)) == nil)
+    @Test("brightness 29 counts as a dark frame")
+    func brightness29() {
+        #expect(isCounted(Paint(29, 29, 29)))
     }
 
-    @Test("a frame with a color difference of 24.2 from the floor gives no answer")
-    func contrastJustTooSmall() {
-        #expect(NetCorners.refine(netTaps, picture: netPicture(frame: Paint(214, 214, 214))) == nil)
+    @Test("brightness 30 is not a dark frame")
+    func brightness30() {
+        #expect(!isCounted(Paint(30, 30, 30)))
     }
 
-    @Test("a frame with a color difference of 26.0 from the floor gets the same corners")
-    func contrastJustEnough() {
-        #expect(isClose(NetCorners.refine(netTaps, picture: netPicture(frame: Paint(215, 215, 215))), to: netCorners))
+    @Test("red at brightness 149 counts")
+    func redBrightness149() {
+        #expect(isCounted(Paint(220, 100, 127)))
     }
 
-    @Test("rounded top corners leave the corners exactly where square ones put them")
-    func roundedCornersDontMoveCorners() {
-        let rounded = NetCorners.refine(netTaps, picture: roundedNetPicture())
+    @Test("red at brightness 150 is too bright")
+    func redBrightness150() {
+        #expect(!isCounted(Paint(220, 100, 130)))
+    }
 
-        #expect(rounded == NetCorners.refine(netTaps, picture: netPicture()))
-        #expect(isClose(rounded, to: netCorners))
+    @Test("green 10 below the red-blue average counts")
+    func greenTenBelow() {
+        #expect(isCounted(Paint(100, 90, 100)))
+    }
+
+    @Test("green 9 below the red-blue average does not count")
+    func greenNineBelow() {
+        #expect(!isCounted(Paint(100, 91, 100)))
+    }
+
+    @Test("red 8 above green counts")
+    func redEightAboveGreen() {
+        #expect(isCounted(Paint(100, 92, 120)))
+    }
+
+    @Test("red 7 above green does not count")
+    func redSevenAboveGreen() {
+        #expect(!isCounted(Paint(100, 93, 120)))
+    }
+
+    @Test("a blue tarp does not count")
+    func blueTarp() {
+        #expect(!isCounted(Paint(40, 80, 200)))
+    }
+
+    @Test("green grass does not count")
+    func greenGrass() {
+        #expect(!isCounted(Paint(60, 140, 50)))
+    }
+
+    @Test("white ice does not count")
+    func whiteIce() {
+        #expect(!isCounted(Paint(230, 230, 230)))
     }
 
     @Test("red 60 pixels left of the taps on a 300-pixel post is searched")
     func searchReaches60() {
-        #expect(stripeMask(from: 140, postHeight: 300).at(140, 200))
+        #expect(allRedMask(postHeight: 300).at(140, 200))
     }
 
     @Test("red 61 pixels left of the taps on a 300-pixel post is not searched")
     func searchStopsBefore61() {
-        #expect(!stripeMask(from: 139, postHeight: 300).at(139, 200))
+        #expect(!allRedMask(postHeight: 300).at(139, 200))
     }
 
     @Test("red 120 pixels left of the taps on a 600-pixel post is searched")
     func searchReaches120() {
-        #expect(stripeMask(from: 80, postHeight: 600).at(80, 200))
+        #expect(allRedMask(postHeight: 600).at(80, 200))
     }
 
     @Test("red 121 pixels left of the taps on a 600-pixel post is not searched")
     func searchStopsBefore121() {
-        #expect(!stripeMask(from: 79, postHeight: 600).at(79, 200))
+        #expect(!allRedMask(postHeight: 600).at(79, 200))
     }
 
     @Test("taps at the edge of the picture are searched without a crash")
     func tapsAtPictureEdge() {
-        let picture = paintedPicture(640, 480) { x, _ in (2..<14).contains(x) ? frameRed : lightFloor }
+        let picture = paintedPicture(640, 480) { _, _ in frameRed }
         let taps = [Vec2(5, 5), Vec2(300, 5), Vec2(300, 305), Vec2(5, 305)]
 
-        #expect(NetCorners.postMask(picture, around: taps).at(2, 0))
+        #expect(NetCorners.postMask(picture, around: taps).at(0, 0))
     }
 
     @Test("a straight post gives its exact edges")
@@ -485,14 +513,14 @@ struct NetCornersTests {
         #expect(isClose(NetCorners.refine(netTaps, picture: picture), to: netCorners))
     }
 
-    @Test("a white net gets the same corners")
+    @Test("a white net gives no answer")
     func whiteNet() {
-        #expect(isClose(NetCorners.refine(netTaps, picture: netPicture(frame: Paint(240, 240, 240))), to: netCorners))
+        #expect(NetCorners.refine(netTaps, picture: netPicture(frame: Paint(240, 240, 240))) == nil)
     }
 
-    @Test("a red net on a very dark background gets the same corners")
+    @Test("a very dark background gives no answer")
     func veryDarkBackground() {
-        #expect(isClose(NetCorners.refine(netTaps, picture: netPicture(background: Paint(15, 15, 15))), to: netCorners))
+        #expect(NetCorners.refine(netTaps, picture: netPicture(background: Paint(15, 15, 15))) == nil)
     }
 
     @Test("taps outside the picture give no answer")
@@ -520,6 +548,14 @@ struct NetCornersTests {
 
             #expect(NetCorners.refine(clip.net.taps, picture: boxed) == NetCorners.refine(clip.net.taps, picture: whole), "\(clip.clip)")
         }
+    }
+
+    @Test("rounded top corners leave the corners exactly where square ones put them")
+    func roundedCornersDontMoveCorners() {
+        let rounded = NetCorners.refine(netTaps, picture: roundedNetPicture())
+
+        #expect(rounded == NetCorners.refine(netTaps, picture: netPicture()))
+        #expect(isClose(rounded, to: netCorners))
     }
 
     // Locking onto the net
@@ -663,6 +699,24 @@ private func isRun(_ found: (Int, Int)?, _ start: Int, _ end: Int) -> Bool {
     found?.0 == start && found?.1 == end
 }
 
+// The net with 3-inch rounded top corners: the opening's top corners filled to a 15-pixel curve and the outside corners cut
+// to a 27-pixel one, both around the same middles.
+private func roundedNetPicture() -> Picture {
+    netPicture { x, y in
+        let spot = Vec2(Double(x), Double(y))
+        guard spot.y < 126.5 else { return nil }
+        for (middle, insideEdge) in [(Vec2(126.5, 126.5), 111.5), (Vec2(484.5, 126.5), 499.5)] {
+            let postSide = insideEdge < middle.x ? spot.x < middle.x : spot.x > middle.x
+            guard postSide else { continue }
+            let distance = hypot(spot.x - middle.x, spot.y - middle.y)
+            let inOpening = spot.y > 111.5 && (insideEdge < middle.x ? spot.x > insideEdge : spot.x < insideEdge)
+            if inOpening && distance > 15 { return frameRed }
+            if distance > 27 { return lightFloor }
+        }
+        return nil
+    }
+}
+
 // A red net seen straight on, its 12-pixel posts and crossbar on a light floor, so its 4 corners make a real 6×4 net.
 private func straightOnNetPicture() -> Picture {
     paintedPicture(1920, 1080) { x, y in
@@ -685,10 +739,15 @@ private func paintedPicture(_ width: Int, _ height: Int, _ paint: (Int, Int) -> 
     return Picture(width: width, height: height, rgb: rgb)
 }
 
-// A 12-pixel red stripe on the floor, starting at column `from`, with the taps 200 to 400 across.
-private func stripeMask(from: Int, postHeight: Double) -> NetCorners.Mask {
+private func isCounted(_ color: Paint) -> Bool {
+    let picture = paintedPicture(40, 40) { _, _ in color }
+    let taps = [Vec2(10, 10), Vec2(30, 10), Vec2(30, 30), Vec2(10, 30)]
+    return NetCorners.postMask(picture, around: taps).at(20, 20)
+}
+
+private func allRedMask(postHeight: Double) -> NetCorners.Mask {
     let bottom = 100 + postHeight
-    let picture = paintedPicture(640, Int(bottom) + 100) { x, _ in (from..<from + 12).contains(x) ? frameRed : lightFloor }
+    let picture = paintedPicture(640, Int(bottom) + 100) { _, _ in frameRed }
     return NetCorners.postMask(picture, around: [Vec2(200, 100), Vec2(400, 100), Vec2(400, bottom), Vec2(200, bottom)])
 }
 
@@ -740,23 +799,4 @@ private func topCorner(postEdge: Double, lean: Double) -> Vec2 {
         corner.y = 111.5 + 0.05 * (corner.x - 100)
     }
     return corner
-}
-
-
-// The net with 3-inch rounded top corners: the opening's top corners filled to a 15-pixel curve and the outside corners cut
-// to a 27-pixel one, both around the same middles.
-private func roundedNetPicture() -> Picture {
-    netPicture { x, y in
-        let spot = Vec2(Double(x), Double(y))
-        guard spot.y < 126.5 else { return nil }
-        for (middle, insideEdge) in [(Vec2(126.5, 126.5), 111.5), (Vec2(484.5, 126.5), 499.5)] {
-            let postSide = insideEdge < middle.x ? spot.x < middle.x : spot.x > middle.x
-            guard postSide else { continue }
-            let distance = hypot(spot.x - middle.x, spot.y - middle.y)
-            let inOpening = spot.y > 111.5 && (insideEdge < middle.x ? spot.x > insideEdge : spot.x < insideEdge)
-            if inOpening && distance > 15 { return frameRed }
-            if distance > 27 { return lightFloor }
-        }
-        return nil
-    }
 }
