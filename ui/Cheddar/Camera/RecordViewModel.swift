@@ -6,9 +6,9 @@ import SwiftUI
 
 /*
 This class's only job is: run the record screen's story — placing the net's 4 corners, filming the session while saying
-each speed out loud as it's read, keeping those shots after Stop without reading the video again, and handing back the
-session with a slow-mo clip of each shot and a small copy of its video kept. A phone that can't read while it films reads
-the video after Stop instead. A guest's session isn't handed back or kept; the screen shows its speeds.
+each speed out loud as it's read, keeping exactly those shots after Stop without reading the video again, and handing back
+the session with a slow-mo clip of each shot and a small copy of its video kept. A phone that can't read while it films
+can't record. A guest's session isn't handed back or kept; the screen shows its speeds.
 */
 @MainActor
 @Observable
@@ -30,6 +30,10 @@ final class RecordViewModel {
     private var screen = CGSize.zero
     private var bends = (left: 0.0, right: 0.0)  // how round the locked net's top corners are, in inches
     private var live: LiveSpeeds?  // says each speed while filming
+    // How high the phone's lens is above the ground the net stands on, in inches, measured once by the player and kept for
+    // every session. None means the camera math works the height out from the net.
+    private(set) var lensHeight = UserDefaults.standard.object(forKey: RecordViewModel.lensHeightKey) as? Double
+    private static let lensHeightKey = "lensHeightInches"
     let recorder = ShotRecorder()
     private let onSession: ((Session) -> Void)?  // nil for a guest
 
@@ -119,12 +123,24 @@ final class RecordViewModel {
         phase = .ready
     }
 
+    // Keeps the measured height for every session from now on. A number that can't be a phone's height (outside 1 to 120
+    // inches) is ignored, and nil goes back to working the height out from the net.
+    func setLensHeight(_ inches: Double?) {
+        if let inches {
+            guard (1.0...120).contains(inches) else { return }
+            UserDefaults.standard.set(inches, forKey: Self.lensHeightKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.lensHeightKey)
+        }
+        lensHeight = inches
+    }
+
     // Starts filming the session, saying each speed as it's read.
     func record() {
         phase = .recording
         live = nil
         if let corners, let lens = PhoneLens.lens(fieldOfView: recorder.fieldOfView) {
-            live = LiveSpeeds(corners: corners, lens: lens)
+            live = LiveSpeeds(corners: corners, lens: lens, height: lensHeight)
         }
         SpeedVoice.shared.startRecording()
         recorder.beginRecording(live: live) { [weak self] url in
@@ -136,7 +152,7 @@ final class RecordViewModel {
         }
     }
 
-    // Stops filming; reading begins once the file is sealed.
+    // Stops filming; the shots said are kept once the file is sealed.
     func stopRecording() {
         live?.stop()
         SpeedVoice.shared.stopRecording()
@@ -150,19 +166,14 @@ final class RecordViewModel {
         recorder.stop()
     }
 
-    // Gets every shot in the recording and discards the video. A signed-in player's session is handed back; a guest
-    // sees each shot's speed, and anyone with no shots read sees that none were found.
+    // Keeps the shots said while filming, with a clip of each, and discards the video. Nothing reads the video again. A
+    // signed-in player's session is handed back; a guest sees each shot's speed, and anyone with no shots read sees that
+    // none were found.
     private func analyze(_ url: URL) {
         phase = .analyzing
         Task {
             let length = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
-            var readings: [ShotReading] = []
-            if let live, recorder.handsOverFrames {
-                readings = live.readings
-            } else if let corners, let lens = PhoneLens.lens(fieldOfView: recorder.fieldOfView) {
-                readings = (try? await ShotReader.read(url, taps: corners, lens: lens)) ?? []
-                SpeedVoice.shared.say(readings.map(\.mph))
-            }
+            let readings = live?.readings ?? []
             var shots = readings.enumerated().map { number, reading in
                 Shot(id: number + 1, mph: reading.mph, square: NetGrid.square(across: reading.hit.x, up: reading.hit.y),
                      clack: reading.releaseTime)

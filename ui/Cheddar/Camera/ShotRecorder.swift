@@ -97,7 +97,7 @@ final class ShotRecorder: NSObject, AVCaptureFileOutputRecordingDelegate, AVCapt
         live?.frame(frame, time: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds)
     }
 
-    // Called by the camera when it skipped a frame because the one before was still being read.
+    // Called by the camera when it had to skip a frame anyway: frames wait their turn, so only when it runs out of room.
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         live?.dropped()
     }
@@ -130,7 +130,7 @@ final class ShotRecorder: NSObject, AVCaptureFileOutputRecordingDelegate, AVCapt
         if locked { addFrames(camera) }
         session.commitConfiguration()
         if session.outputs.contains(frames), session.hardwareCost > 1 {
-            // Too much for this phone at once: keep recording, and speeds are only said after Stop.
+            // Too much for this phone at once: it can't read while it films, so the record screen says so and won't record.
             session.beginConfiguration()
             session.removeOutput(frames)
             session.commitConfiguration()
@@ -145,7 +145,7 @@ final class ShotRecorder: NSObject, AVCaptureFileOutputRecordingDelegate, AVCapt
         let native = CMFormatDescriptionGetMediaSubType(camera.activeFormat.formatDescription)
         let format = native == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? native : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         frames.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: format]
-        frames.alwaysDiscardsLateVideoFrames = true
+        frames.alwaysDiscardsLateVideoFrames = false  // a frame waits while the one before is still read, instead of being thrown away
         frames.setSampleBufferDelegate(self, queue: frameLine)
         if let connection = frames.connection(with: .video), connection.isVideoRotationAngleSupported(0) {
             connection.videoRotationAngle = 0

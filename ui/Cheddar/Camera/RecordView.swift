@@ -9,6 +9,8 @@ struct RecordView: View {
     @State private var model: RecordViewModel
     @State private var dragFrom: CGPoint?  // where the dragged corner was when the finger went down
     @State private var dragged: Int?  // the corner under the finger, so its ring shows a crosshair
+    @State private var askingHeight = false
+    @State private var heightText = ""  // what the player is typing for the phone's height, in inches
     @Environment(\.dismiss) private var dismiss
 
     private static let screen = "screen"
@@ -44,6 +46,19 @@ struct RecordView: View {
                 .allowsHitTesting(false)
             }
         }
+        .alert("How high is your phone?", isPresented: $askingHeight) {
+            TextField("Inches", text: $heightText)
+                .keyboardType(.decimalPad)
+            Button("Cancel", role: .cancel) {}
+            if model.lensHeight != nil {
+                Button("Don't use a height", role: .destructive) { model.setLensHeight(nil) }
+            }
+            Button("Save") {
+                if let inches = Double(heightText.replacingOccurrences(of: ",", with: ".")) { model.setLensHeight(inches) }
+            }
+        } message: {
+            Text("Measure in inches from the ground your net sits on, straight up to the middle of the camera lens.")
+        }
         .task {
             UIApplication.shared.isIdleTimerDisabled = true  // nobody touches a phone on a tripod, so it would lock mid-session
             await model.start()
@@ -73,7 +88,7 @@ struct RecordView: View {
         case .recording:
             stopButton
         case .analyzing:
-            ProgressView("Clocking your shots…")
+            ProgressView("Saving your shots…")
                 .padding(24)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
         case .result(let speeds):
@@ -160,12 +175,17 @@ struct RecordView: View {
         }
     }
 
-    // The big red circle that starts filming the session.
+    // The big red circle that starts filming the session, with the phone's height above it. A phone that can't read while
+    // it films gets a note instead, since nothing is read after Stop.
     private var recordButton: some View {
         VStack {
             Spacer()
             if !model.cameraReady {
                 cameraUnavailable
+            } else if !model.recorder.handsOverFrames {
+                cantReadWhileFilming
+            } else {
+                heightButton
             }
             Button {
                 model.record()
@@ -175,9 +195,31 @@ struct RecordView: View {
                     .frame(width: 72, height: 72)
                     .overlay(Circle().stroke(.white, lineWidth: 4).padding(-8))
             }
-            .disabled(!model.cameraReady)
+            .disabled(!model.cameraReady || !model.recorder.handsOverFrames)
             .padding(.bottom, 32)
         }
+    }
+
+    // The phone's measured height, or a nudge to add it. Tapping it asks for the number.
+    private var heightButton: some View {
+        Button {
+            heightText = model.lensHeight.map { String(format: "%g", $0) } ?? ""
+            askingHeight = true
+        } label: {
+            Text(model.lensHeight.map { "Phone height \(String(format: "%g", $0)) inches · Change" } ?? "Add your phone's height")
+                .font(.footnote)
+                .foregroundStyle(.primary)
+                .padding(8)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+        .padding(.bottom, 8)
+    }
+
+    private var cantReadWhileFilming: some View {
+        Text("This iPhone can't clock shots while it films")
+            .font(.footnote)
+            .padding(8)
+            .background(.ultraThinMaterial, in: Capsule())
     }
 
     private var cameraUnavailable: some View {
@@ -198,7 +240,7 @@ struct RecordView: View {
         }
     }
 
-    // The square that stops filming and kicks off the reading.
+    // The square that stops filming and keeps the shots said.
     private var stopButton: some View {
         VStack {
             Spacer()

@@ -4,9 +4,9 @@ import Foundation
 This class's only job is: read each shot while the camera is still filming, from the spots one frame at a time, and write a
 note for each shot.
 
-It uses the after-Stop reader's rules and numbers (ShotFinder, PuckTrack, ShotFit and ShotReader's keep rules). A shot is
+It uses the whole-video reader's rules and numbers (ShotFinder, PuckTrack, ShotFit and ShotReader's keep rules). A shot is
 decided only when nothing can change its reading any more, and its note says to say it out loud only when it's a real shot
-and no camera frame was lost near it, so live never says a number the after-Stop read wouldn't.
+and no camera frame was lost near it, because a lost frame can change the number.
 */
 struct ShotLogic {
     // One shot: its speed (none if the speed math couldn't find one), whether it's a real shot (on the net, 5 to 130 mph),

@@ -13,6 +13,7 @@ struct LiveShotReader {
     private var lostSinceLast = 0
     private var tracker: NetTracker?
     private var lens: Lens?
+    private var height: Double?  // the phone lens's measured height, in inches, when the player gave it
     private var followed: [(time: Double, corners: [Vec2])] = []  // the net's corners in each recent frame
     private(set) var corners: [Vec2] = []  // the net's corners in the newest frame
 
@@ -23,11 +24,11 @@ struct LiveShotReader {
     }
 
     // Starts on the first frame from the corners the player locked, without snapping them again, and follows the net from
-    // there. Places the phone and picks the strip to search, unless a strip is given. No answer means the corners can't be
-    // a net. readsLater: decided shots are handed back by takeDecided for `fitter`.
-    init?(firstFrame: CVPixelBuffer, corners: [Vec2], lens: Lens, readsLater: Bool = false,
+    // there. Places the phone, at the measured height when there is one, and picks the strip to search, unless a strip is
+    // given. No answer means the corners can't be a net. readsLater: decided shots are handed back by takeDecided for `fitter`.
+    init?(firstFrame: CVPixelBuffer, corners: [Vec2], lens: Lens, height: Double? = nil, readsLater: Bool = false,
           lane: (rows: Range<Int>, columns: Range<Int>)? = nil) {
-        guard let pose = CameraPose(corners: corners, lens: lens) else { return nil }
+        guard let pose = CameraPose(corners: corners, lens: lens, height: height) else { return nil }
         self.init(lane: lane ?? ShotReader.lane(corners: corners, pose: pose), pose: pose, scale: ShotReader.netScale(corners),
                   readsLater: readsLater)
         CVPixelBufferLockBaseAddress(firstFrame, .readOnly)
@@ -35,23 +36,24 @@ struct LiveShotReader {
         CVPixelBufferUnlockBaseAddress(firstFrame, .readOnly)
         self.corners = corners
         self.lens = lens
+        self.height = height
     }
 
     var fitter: ShotLogic.Fitter { logic.fitter }
 
     // The shots decided since the last call, when reading later. Each is measured from where the net sat when the puck was
-    // first seen, before the shot could hit it.
+    // first seen, before the shot could hit it, at the measured height when there is one.
     mutating func takeDecided() -> [ShotLogic.Decided] {
         logic.takeDecided().map { shot in
             var shot = shot
             if let lens, let seen = shot.flight.first?.t, let then = followed.last(where: { $0.time <= seen }) {
-                shot.pose = CameraPose(corners: then.corners, lens: lens)
+                shot.pose = CameraPose(corners: then.corners, lens: lens, height: height)
             }
             return shot
         }
     }
 
-    // Every shot so far, said out loud or held back, for comparing with the after-Stop read.
+    // Every shot so far, said out loud or held back, for checking against the whole-video reader in tests.
     var notes: [ShotLogic.Note] { logic.notes }
 
     // Call when the camera drops a frame, or whenever a frame never reaches feed.

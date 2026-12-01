@@ -294,6 +294,54 @@ struct CameraPoseTests {
         #expect(CameraPose(corners: corners(of: nov16()), lens: Lens(zoom: 0, centerX: 960, centerY: 540)) == nil)
     }
 
+    // Your measured height
+
+    @Test("with your height, a straight net from the Nov 16 spot gives the same phone spot as today and no lean")
+    func heightOnStraightNet() throws {
+        let today = try #require(CameraPose(corners: corners(of: nov16()), lens: iPhone))
+        let held = try #require(CameraPose(corners: corners(of: nov16()), lens: iPhone, height: 61.5))
+
+        #expect(simd_distance(held.position, today.position) <= 0.01)
+        #expect(abs(held.netLeanDegrees) <= 0.01)
+    }
+
+    @Test("a net leaning back 2 degrees puts today's guess 4 in low; with your height the phone is found within 0.01 in and the lean read as 2 degrees back")
+    func leaningBackWithHeight() throws {
+        let taps = leaningCorners(of: nov16(), lean: 2)
+        let today = try #require(CameraPose(corners: taps, lens: iPhone))
+        let held = try #require(CameraPose(corners: taps, lens: iPhone, height: 61.5))
+
+        #expect(nov16Spot.z - today.position.z > 3.9)
+        #expect(simd_distance(held.position, nov16Spot) <= 0.01)
+        #expect(abs(held.netLeanDegrees - 2) <= 0.01)
+    }
+
+    @Test("a net leaning forward 2 degrees, with your height: the phone is found within 0.01 in and the lean read as 2 degrees forward")
+    func leaningForwardWithHeight() throws {
+        let held = try #require(CameraPose(corners: leaningCorners(of: nov16(), lean: -2), lens: iPhone, height: 61.5))
+
+        #expect(simd_distance(held.position, nov16Spot) <= 0.01)
+        #expect(abs(held.netLeanDegrees + 2) <= 0.01)
+    }
+
+    @Test("6 other setups, 8 to 40 ft away, either side and a 2 ft tripod, net leaning back 1 degree: with the height, each phone is found within 0.01 in")
+    func everySetupWithHeight() throws {
+        let spots = [Vec3(36, 96, 40), Vec3(36, 240, 48), Vec3(36, 480, 48), Vec3(335, 110.5, 60), Vec3(-190, 115, 61.5), Vec3(-100, 200, 24)]
+        for spot in spots {
+            let held = try #require(CameraPose(corners: leaningCorners(of: phone(at: spot), lean: 1), lens: iPhone, height: spot.z), "\(spot)")
+
+            #expect(simd_distance(held.position, spot) <= 0.01, "\(spot)")
+            #expect(abs(held.netLeanDegrees - 1) <= 0.01, "\(spot)")
+        }
+    }
+
+    @Test("corners 3 pixels off, with the right height, still put the phone within 6 in, no worse than without it")
+    func nudgedCornersWithHeight() throws {
+        let held = try #require(CameraPose(corners: nudged(corners(of: nov16()), by: 3), lens: iPhone, height: 61.5))
+
+        #expect(simd_distance(held.position, nov16Spot) <= 6)
+    }
+
 //    @Test("a straight net needs no correction")
 //    func straightNet() throws {
 //        let pose = try #require(CameraPose(corners: corners(of: nov16()), lens: iPhone))
@@ -402,6 +450,12 @@ private func orders(_ items: [Int]) -> [[Int]] {
         let first = rest.remove(at: index)
         return orders(rest).map { [first] + $0 }
     }
+}
+
+// The net's corners seen by the phone when the net's top tips back `lean` degrees (forward when negative).
+private func leaningCorners(of phone: CameraPose, lean: Double) -> [Vec2] {
+    let angle = lean * .pi / 180, top = Vec3(0, -48 * sin(angle), 48 * cos(angle))
+    return [top, top + Vec3(72, 0, 0), Vec3(72, 0, 0), Vec3(0, 0, 0)].map { phone.pixel(of: $0) }
 }
 
 //private func leanedNet(lean: Double) -> [Vec3] {

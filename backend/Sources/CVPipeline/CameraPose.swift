@@ -16,6 +16,7 @@ public struct CameraPose: Sendable {
     let toCamera: simd_double3x3
     let lens: Lens
     var cornerMissPx = 0.0
+    var netLeanDegrees = 0.0  // how far the net's top tips back from straight up, found when the height was measured
 
     init(position: Vec3, toCamera: simd_double3x3, lens: Lens) {
         self.position = position
@@ -24,25 +25,37 @@ public struct CameraPose: Sendable {
     }
 
     // Corners go top-left, top-right, bottom-right, bottom-left. No answer means they can't be a 6×4 net seen from above the floor.
-    init?(corners: [Vec2], lens: Lens) {
+    // height: the lens's height above the ground the net stands on, in inches, when the player measured it. The 4 corners
+    // can't tell the phone's height from a net leaning toward or away from the shooter, so with it the fit finds the lean.
+    init?(corners: [Vec2], lens: Lens, height: Double? = nil) {
         guard corners.count == 4, let start = Self.firstGuess(corners, lens) else { return nil }
-        func adjusted(_ change: [Double]) -> CameraPose {
-            CameraPose(position: start.position + Vec3(change[3], change[4], change[5]),
-                       toCamera: Self.turn(Vec3(change[0], change[1], change[2])) * start.toCamera, lens: lens)
+        // With a height, the sixth number is the net's lean, in hundredths of a radian, instead of a move up or down.
+        func adjusted(_ change: [Double]) -> (pose: CameraPose, net: [Vec3]) {
+            var position = start.position + Vec3(change[3], change[4], change[5])
+            if let height { position.z = height }
+            return (CameraPose(position: position, toCamera: Self.turn(Vec3(change[0], change[1], change[2])) * start.toCamera, lens: lens),
+                    height == nil ? Self.net : Self.leaning(change[5] / 100))
         }
         let (change, _) = Solver.leastSquares([Double](repeating: 0, count: 6), steps: [1e-7, 1e-7, 1e-7, 1e-4, 1e-4, 1e-4]) { change in
-            let pose = adjusted(change)
-            return zip(Self.net, corners).flatMap { spot, corner in
+            let (pose, net) = adjusted(change)
+            return zip(net, corners).flatMap { spot, corner in
                 let miss = pose.pixel(of: spot) - corner
                 return [miss.x, miss.y]
             }
         }
-        let best = adjusted(change)
-        let miss = (zip(Self.net, corners).map { simd_distance_squared(best.pixel(of: $0), $1) }.reduce(0, +) / 4).squareRoot()
+        let (best, net) = adjusted(change)
+        let miss = (zip(net, corners).map { simd_distance_squared(best.pixel(of: $0), $1) }.reduce(0, +) / 4).squareRoot()
         let tallestPost = max(simd_distance(corners[0], corners[3]), simd_distance(corners[1], corners[2]))
         guard best.position.y > 0, best.position.z > 0, miss <= tallestPost * Self.maxMissShare else { return nil }
         self = best
         cornerMissPx = miss
+        if height != nil { netLeanDegrees = change[5] / 100 * 180 / .pi }
+    }
+
+    // The net's 4 corners with its top tipped back by `lean` radians (forward when negative), its bottom on the goal line.
+    static func leaning(_ lean: Double) -> [Vec3] {
+        let top = Vec3(0, -height * sin(lean), height * cos(lean))
+        return [top, top + Vec3(width, 0, 0), Vec3(width, 0, 0), Vec3(0, 0, 0)]
     }
 
     func pixel(of spot: Vec3) -> Vec2 {

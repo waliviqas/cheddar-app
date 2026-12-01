@@ -17,7 +17,7 @@ struct LiveShotReaderTests {
         #expect(run.notes.isEmpty)
     }
 
-    @Test("one shot gives one speed, on the picture at 1.525 s and never again, the same as after Stop")
+    @Test("one shot gives one speed, on the picture at 1.525 s and never again, the same as reading the whole video")
     func oneShotOnce() throws {
         let run = try film([firstShot], frames: [204..<421])
         let said = try #require(run.said.first)
@@ -28,7 +28,7 @@ struct LiveShotReaderTests {
         #expect(said.reading.mph == run.afterStop.first?.mph)
     }
 
-    @Test("two shots give two speeds, in order, the same as after Stop")
+    @Test("two shots give two speeds, in order, the same as reading the whole video")
     func twoShots() throws {
         let run = try film([firstShot, secondShot], frames: [204..<421, 924..<1141])
 
@@ -94,7 +94,7 @@ struct LiveShotReaderTests {
 
     // Your real videos
 
-    @Test("your 9 Nov 16 videos read live give the same 19 shots as after Stop, each within 0.1 mph",
+    @Test("your 9 Nov 16 videos read live give the same 19 shots as reading the whole video, each within 0.1 mph",
           .enabled(if: realVideosRequested))
     func nov16LiveMatchesAfterStop() async throws {
         var total = 0
@@ -113,7 +113,7 @@ struct LiveShotReaderTests {
         #expect(total == 19)
     }
 
-    @Test("with 1% of pictures dropped at random, every speed said out loud is still within 0.1 mph of after Stop",
+    @Test("with 1% of pictures dropped at random, every speed said out loud is still within 0.1 mph of reading the whole video",
           .enabled(if: realVideosRequested))
     func droppedPicturesNeverGiveAWrongSpeed() async throws {
         for (index, clip) in try nov16Clips().enumerated() {
@@ -130,7 +130,7 @@ struct LiveShotReaderTests {
 
     // Any distance
 
-    @Test("a phone that sees the net 2× bigger: a 90 mph shot from 8 ft is said live at the same speed as after Stop, and today's limits miss it")
+    @Test("a phone that sees the net 2× bigger: a 90 mph shot from 8 ft is said live at the same speed as reading the whole video, and today's limits miss it")
     func closePhone() throws {
         let run = try filmZoomed(2, aim: Vec3(36, 48, 8)) {
             puckSpots(mph: 90, aim: lowShot, release: 1, from: Vec3(36, 96, 0.75), camera: $0)
@@ -141,7 +141,7 @@ struct LiveShotReaderTests {
         #expect(run.said.map(\.mph) == run.afterStop.map(\.mph))
     }
 
-    @Test("a phone that sees the net half size: a 50 mph shot from 16 ft is said live at the same speed as after Stop, and today's limits miss it")
+    @Test("a phone that sees the net half size: a 50 mph shot from 16 ft is said live at the same speed as reading the whole video, and today's limits miss it")
     func farPhone() throws {
         let run = try filmZoomed(0.5) { puckSpots(mph: 50, aim: lowShot, release: 1, camera: $0) }
 
@@ -237,7 +237,7 @@ struct LiveSpeedsTests {
         #expect(live.said.isEmpty)
     }
 
-    @Test("when the phone says the video started at 100.000 s, the shot's time matches after Stop within 1 frame")
+    @Test("when the phone says the video started at 100.000 s, the shot's time matches reading the whole video within 1 frame")
     func timesLineUp() throws {
         let live = pretendLive(Heard())
         live.start(videoStart: 100)
@@ -248,16 +248,15 @@ struct LiveSpeedsTests {
         #expect(abs((live.said.first ?? 0) - afterStop.releaseTime) <= 1.0 / 240)
     }
 
-    @Test("on iOS 17 to 18.1, reading starting 12 frames (0.05 s) late still doesn't say the shot twice")
+    @Test("on iOS 17 to 18.1, reading starting 12 frames (0.05 s) late says the shot once and saves it once")
     func lateStart() async throws {
         let heard = Heard(), live = pretendLive(heard)
         live.start(videoStart: nil)
-        let run = try filmLive(live, [firstShot], frames: [0..<421], clock: 100, handOverFrom: 12)
+        _ = try filmLive(live, [firstShot], frames: [0..<421], clock: 100, handOverFrom: 12)
         await settle()
 
         #expect(heard.speeds.count == 1)
-        #expect(run.afterStop.count == 1)
-        #expect(live.missed(run.afterStop).isEmpty)
+        #expect(live.readings.count == 1)
     }
 
     @Test("your 9 Nov 16 videos: the live reader starts from the locked corners on the first picture and follows the net within 5 pixels",
@@ -295,23 +294,58 @@ struct LiveSpeedsTests {
 
     @Test("after the tripod turns a little, moving the net about 40 pixels right and 10 down, a 60 mph shot reads the same")
     func turnedTripod() async throws {
-        func film(turning: Bool) async throws -> [ShotReading] {
-            let corners = netCorners(), live = followingLive(corners, Heard(), lane: turnLane)
-            live.start(videoStart: 0)
-            let camera = try NetCamera(corners: corners)
-            let shot = puckSpots(mph: 60, aim: lowShot, release: 3, camera: turning ? turnedPhone(1) : phone())
-            camera.film(live, shots: [shot], frames: 0..<1_008, netAt: { frame in
-                netCorners(turnedPhone(turning ? min(max(Double(frame - 480) / 48, 0), 1) : 0))
-            })
-            await settle()
-            return live.readings
-        }
-        let still = try await film(turning: false), turned = try await film(turning: true)
+        let still = try await turnedRun(turning: false), turned = try await turnedRun(turning: true)
         let stillShot = try #require(still.first), turnedShot = try #require(turned.first)
 
         #expect(still.count == 1 && turned.count == 1)
         #expect(abs(turnedShot.mph - stillShot.mph) <= 0.1, "still \(stillShot.mph), turned \(turnedShot.mph)")
         #expect(hypot(turnedShot.hit.x - stillShot.hit.x, turnedShot.hit.y - stillShot.hit.y) <= 1)
+    }
+
+    // Your measured height
+
+    @Test("with your height, a 60 mph shot from 25 ft to the side at a net leaning back 2 degrees reads within 0.1 mph of a straight net")
+    func leaningNetSpeed() throws {
+        let straight = try filmLeaningNet(lean: 0, height: 60), leaning = try filmLeaningNet(lean: 2, height: 60)
+        let straightShot = try #require(straight.first), leaningShot = try #require(leaning.first)
+
+        #expect(straight.count == 1 && leaning.count == 1)
+        #expect(abs(leaningShot.mph - straightShot.mph) <= 0.1, "straight \(straightShot.mph), leaning \(leaningShot.mph)")
+    }
+
+    @Test("with your height, the same shot aimed 6 in inside the far post lands within 1 in of the straight net's dot, on the net")
+    func leaningNetDot() throws {
+        let straight = try filmLeaningNet(lean: 0, height: 60, aim: farPostShot)
+        let leaning = try filmLeaningNet(lean: 2, height: 60, aim: farPostShot)
+        let straightShot = try #require(straight.first), leaningShot = try #require(leaning.first)
+
+        #expect(straight.count == 1 && leaning.count == 1)
+        #expect(simd_distance(leaningShot.hit, straightShot.hit) <= 1, "straight \(straightShot.hit), leaning \(leaningShot.hit)")
+        #expect((0.0...72).contains(leaningShot.hit.x) && (0.0...48).contains(leaningShot.hit.y))
+    }
+
+    @Test("with your height, after the tripod turns a little, moving the net about 40 pixels right and 10 down, a 60 mph shot reads the same")
+    func turnedTripodWithHeight() async throws {
+        let still = try await turnedRun(turning: false, height: 61.5), turned = try await turnedRun(turning: true, height: 61.5)
+        let stillShot = try #require(still.first), turnedShot = try #require(turned.first)
+
+        #expect(still.count == 1 && turned.count == 1)
+        #expect(abs(turnedShot.mph - stillShot.mph) <= 0.1, "still \(stillShot.mph), turned \(turnedShot.mph)")
+    }
+
+    @Test("with no height, the leaning net's shot reads exactly as it does from today's camera guess")
+    func noHeightIsToday() throws {
+        let camera = phone(at: testerSpot), corners = leaningNetCorners(camera, lean: 2)
+        let shot = puckSpots(mph: 60, aim: lowShot, release: 0.5, camera: camera), searched = shotStrip(shot)
+        let guess = try #require(CameraPose(corners: corners, lens: iPhone))
+        let following = try filmNet(followingLive(corners, Heard(), lane: searched), corners: corners, shot: shot)
+        let today = try filmNet(LiveSpeeds(say: Heard().say) { _ in
+            LiveShotReader(lane: searched, pose: guess, scale: ShotReader.netScale(corners), readsLater: true)
+        }, corners: corners, shot: shot)
+        let followingShot = try #require(following.first), todayShot = try #require(today.first)
+
+        #expect(following.count == 1 && today.count == 1)
+        #expect(abs(followingShot.mph - todayShot.mph) <= 1e-9 && simd_distance(followingShot.hit, todayShot.hit) <= 1e-9)
     }
 
     @Test("the screen gets the net's corners for every picture, held while the net is hidden, and placed right on screen")
@@ -347,7 +381,7 @@ struct LiveSpeedsTests {
 
     // Saying each speed
 
-    @Test("one shot is said once, on the frame at 1.525 s, at the same speed as after Stop")
+    @Test("one shot is said once, on the frame at 1.525 s, at the same speed as reading the whole video")
     func oneShot() async throws {
         let heard = Heard(), live = pretendLive(heard)
         live.start(videoStart: 0)
@@ -392,6 +426,21 @@ struct LiveSpeedsTests {
         #expect(heard.onMain == [true])
     }
 
+    @Test("a tenth of a second where the reader is held up mid-shot, with the camera's pictures handed over late, gives the same speed and time")
+    func heldPictures() async throws {
+        func film(holding: Bool) async throws -> (speeds: [Double], readings: [ShotReading]) {
+            let heard = Heard(), live = pretendLive(heard)
+            live.start(videoStart: 0)
+            try await onBackground { _ = try filmLive(live, [firstShot], frames: [204..<421], holdBefore: holding ? 264 : nil) }
+            await settle()
+            return (heard.speeds, live.readings)
+        }
+        let plain = try await film(holding: false), held = try await film(holding: true)
+
+        #expect(held.speeds.count == 1 && held.speeds == plain.speeds)
+        #expect(held.readings.map(\.releaseTime) == plain.readings.map(\.releaseTime))
+    }
+
     @Test("after Stop, a shot in the frames that keep coming isn't said")
     func framesAfterStop() async throws {
         let heard = Heard(), live = pretendLive(heard)
@@ -418,51 +467,6 @@ struct LiveSpeedsTests {
 
         #expect(frames > 0)
         #expect(spent / max(frames, 1) < .microseconds(4167), "\(spent / max(frames, 1)) a frame over \(frames) frames")
-    }
-
-    // After Stop, only the missed shots
-
-    @Test("a shot said live at 2.00 s and read after Stop at 2.00 s isn't said again")
-    func sameTime() {
-        #expect(LiveSpeeds.missed([reading(at: 2.00)], said: [2.00]).isEmpty)
-    }
-
-    @Test("2.00 s live and 2.29 s after Stop are the same shot, so it isn't said again")
-    func justInsideTheWindow() {
-        #expect(LiveSpeeds.missed([reading(at: 2.29)], said: [2.00]).isEmpty)
-    }
-
-    @Test("2.00 s live and 2.31 s after Stop are different shots, so the second is said")
-    func justOutsideTheWindow() {
-        #expect(LiveSpeeds.missed([reading(at: 2.31)], said: [2.00]).map(\.releaseTime) == [2.31])
-    }
-
-    @Test("when nothing was said live, all 3 shots read after Stop are said")
-    func nothingSaidLive() {
-        let live = pretendLive(Heard())
-
-        #expect(live.missed([reading(at: 1), reading(at: 3), reading(at: 5)]).map(\.releaseTime) == [1, 3, 5])
-    }
-
-    @Test("the saved shots keep the live 61.4 said at 2.00 s and add the 58.0 at 5.00 s that live missed")
-    func savedShots() {
-        let saved = LiveSpeeds.saved([reading(at: 2.05, mph: 61.7), reading(at: 5.00, mph: 58.0)], live: [reading(at: 2.00, mph: 61.4)])
-
-        #expect(saved.map(\.releaseTime) == [2.00, 5.00])
-        #expect(saved.map(\.mph) == [61.4, 58.0])
-    }
-
-    @Test("Stop tapped at 1.500 s, before the live call due at 1.525 s: the shot is said once, after Stop")
-    func stopRightAfterTheShot() async throws {
-        let heard = Heard(), live = pretendLive(heard)
-        live.start(videoStart: 0)
-        let run = try filmLive(live, [firstShot], frames: [204..<361])
-        live.stop()
-        await settle()
-
-        #expect(heard.speeds.isEmpty)
-        #expect(run.afterStop.count == 1)
-        #expect(live.missed(run.afterStop).count == 1)
     }
 
     // Speed math on its own line
@@ -514,7 +518,7 @@ struct LiveSpeedsTests {
         #expect(live.readings.count == 1)
     }
 
-    @Test("with the speed math off the camera's line, two shots are still said in order at the after-Stop speeds")
+    @Test("with the speed math off the camera's line, two shots are still said in order at the speeds from reading the whole video")
     func twoShotsOffTheLine() async throws {
         let heard = Heard(), live = pretendLive(heard)
         live.start(videoStart: 0)
@@ -559,7 +563,7 @@ struct LiveSpeedsTests {
         #expect(live.readings.first?.hit == afterStop.hit)
     }
 
-    @Test("with the video starting at 100.000 s, a shot handed back has its time within 1 frame of after Stop, for its replay clip")
+    @Test("with the video starting at 100.000 s, a shot handed back has its time within 1 frame of reading the whole video, for its replay clip")
     func handsBackTheShotsTime() throws {
         let live = pretendLive(Heard())
         live.start(videoStart: 100)
@@ -642,10 +646,10 @@ struct LiveSpeedsTests {
         #expect(misses.reduce(0, +) / Double(max(misses.count, 1)) <= 2.68, "\(misses.reduce(0, +) / Double(max(misses.count, 1))) mph")
     }
 
-    @Test("your 9 Nov 16 videos: each of the 19 shots is said once and saved once, and the saved speeds miss the radar by 2.68 mph or less on average, no worse than after Stop",
+    @Test("your 9 Nov 16 videos: each of the 19 shots is said once and saved once, at the speed you heard",
           .enabled(if: realVideosRequested))
     func nov16SavedShots() async throws {
-        var found = 0, extras = 0, misses: [Double] = []
+        var found = 0, extras = 0
         for clip in try nov16Clips() {
             let url = rinkClips.appendingPathComponent(clip.clip)
             let name = URL(fileURLWithPath: clip.clip).deletingPathExtension().lastPathComponent
@@ -654,25 +658,21 @@ struct LiveSpeedsTests {
             try await eachCameraFrame(url) { frame, time in live.frame(frame, time: time) }
             live.stop()
             await settle()
-            let afterStop = try #require(try await ShotReader.read(url, taps: clip.net.taps, lens: iPhone))
-            let saved = live.saved(afterStop), said = live.said
+            let saved = live.readings
 
-            #expect(heard.speeds.count + live.missed(afterStop).count == saved.count, "\(clip.clip)")
-            #expect(saved.filter { said.contains($0.releaseTime) }.map(\.mph) == heard.speeds, "\(clip.clip)")
+            #expect(saved.map(\.mph) == heard.speeds, "\(clip.clip)")
             var matched = Set<Int>()
             for known in nov16Radar where known.clip == name {
                 guard let i = saved.indices.first(where: { !matched.contains($0) && abs(saved[$0].releaseTime - known.start) < 0.3 })
                 else { continue }
                 matched.insert(i)
                 found += 1
-                misses.append(abs(saved[i].mph - known.radar))
             }
             extras += saved.count - matched.count
         }
 
         #expect(found == 19)
         #expect(extras == 0)
-        #expect(misses.reduce(0, +) / Double(max(misses.count, 1)) <= 2.68, "\(misses.reduce(0, +) / Double(max(misses.count, 1))) mph")
     }
 }
 
@@ -949,10 +949,11 @@ private struct FilmedLive {
 }
 
 // Films the pretend shots and hands each frame to LiveSpeeds the way the camera does, on the phone's clock: the frame's
-// time in the video plus `clock`. Frames before `handOverFrom` are filmed but never handed over. The after-Stop answer
-// reads every filmed frame.
+// time in the video plus `clock`. Frames before `handOverFrom` are filmed but never handed over. Before `holdBefore` the
+// reader is held up for a tenth of a second, so the frames after it are handed over late. The after-Stop answer reads every
+// filmed frame.
 private func filmLive(_ live: LiveSpeeds, _ shots: [[Sighting]], frames: [Range<Int>], clock: Double = 0,
-                      handOverFrom: Int = 0, dropped: Set<Int> = [], watchSaid: Bool = true) throws -> FilmedLive {
+                      handOverFrom: Int = 0, dropped: Set<Int> = [], watchSaid: Bool = true, holdBefore: Int? = nil) throws -> FilmedLive {
     var byFrame: [Int: [Vec2]] = [:]
     for (t, spot) in shots.joined() { byFrame[Int((t * 240).rounded()), default: []].append(spot) }
     let camera = try Camera()
@@ -966,6 +967,7 @@ private func filmLive(_ live: LiveSpeeds, _ shots: [[Sighting]], frames: [Range<
         if let spots = everyFrame.add(camera.frame, time: time) { spotFrames.append(spots) }
         CVPixelBufferUnlockBaseAddress(camera.frame, .readOnly)
         guard index >= handOverFrom else { continue }
+        if index == holdBefore { Thread.sleep(forTimeInterval: 0.1) }
         if dropped.contains(index) {
             live.dropped()
             continue
@@ -1026,10 +1028,6 @@ private func onBackground(_ work: @escaping @Sendable () throws -> Void) async t
     }
 }
 
-private func reading(at time: Double, mph: Double = 60) -> ShotReading {
-    ShotReading(releaseTime: time, mph: mph, hit: Vec2(36, 24), slid: false)
-}
-
 private struct FrameFound: Error {}
 
 // The first frame at or after this time, in the camera's own 420 format.
@@ -1045,10 +1043,58 @@ private func cameraFrame(_ url: URL, at wanted: Double) async throws -> CVPixelB
     return found
 }
 
-// A LiveSpeeds started from the corners and following the net, like the app's, but searching a small strip so the tests
-// stay quick.
-private func followingLive(_ corners: [Vec2], _ heard: Heard, lane: (rows: Range<Int>, columns: Range<Int>) = lane) -> LiveSpeeds {
-    LiveSpeeds(say: heard.say) { LiveShotReader(firstFrame: $0, corners: corners, lens: iPhone, readsLater: true, lane: lane) }
+// A LiveSpeeds started from the corners and following the net, like the app's, at the measured height when one is given,
+// but searching a small strip so the tests stay quick.
+private func followingLive(_ corners: [Vec2], _ heard: Heard, lane: (rows: Range<Int>, columns: Range<Int>) = lane,
+                           height: Double? = nil) -> LiveSpeeds {
+    LiveSpeeds(say: heard.say) { LiveShotReader(firstFrame: $0, corners: corners, lens: iPhone, height: height, readsLater: true, lane: lane) }
+}
+
+// Films the 60 mph shot from the made-up phone, turning the tripod partway through when asked, and hands back the shots
+// saved.
+private func turnedRun(turning: Bool, height: Double? = nil) async throws -> [ShotReading] {
+    let corners = netCorners(), live = followingLive(corners, Heard(), lane: turnLane, height: height)
+    live.start(videoStart: 0)
+    let camera = try NetCamera(corners: corners)
+    let shot = puckSpots(mph: 60, aim: lowShot, release: 3, camera: turning ? turnedPhone(1) : phone())
+    camera.film(live, shots: [shot], frames: 0..<1_008, netAt: { frame in
+        netCorners(turnedPhone(turning ? min(max(Double(frame - 480) / 48, 0), 1) : 0))
+    })
+    await settle()
+    return live.readings
+}
+
+// The tester spot: 25 ft to the side of the net, on a 5 ft tripod.
+private let testerSpot = Vec3(335, 110.5, 60)
+
+// A shot from 16 ft out that crosses the goal line about 6 in inside the post farther from the tester spot.
+private let farPostShot = Vec3(-30, -192, 23)
+
+// Where the phone sees the net's 4 corners when its top tips back `lean` degrees (forward when negative).
+private func leaningNetCorners(_ camera: CameraPose, lean: Double) -> [Vec2] {
+    let angle = lean * .pi / 180, top = Vec3(0, -48 * sin(angle), 48 * cos(angle))
+    return [top, top + Vec3(72, 0, 0), Vec3(72, 0, 0), Vec3(0, 0, 0)].map { camera.pixel(of: $0) }
+}
+
+// The search strip around a pretend shot, 30 pixels wider all round, so the tests stay quick.
+private func shotStrip(_ shot: [Sighting]) -> (rows: Range<Int>, columns: Range<Int>) {
+    let xs = shot.map(\.spot.x), ys = shot.map(\.spot.y)
+    return (max(0, Int(ys.min()!) - 30)..<min(1080, Int(ys.max()!) + 31), max(0, Int(xs.min()!) - 30)..<min(1920, Int(xs.max()!) + 31))
+}
+
+// Films a pretend shot with a dark mark on each of the net's corners and hands back the shots saved, once the speed math
+// in progress is done.
+private func filmNet(_ live: LiveSpeeds, corners: [Vec2], shot: [Sighting]) throws -> [ShotReading] {
+    live.start(videoStart: 0)
+    try NetCamera(corners: corners).film(live, shots: [shot], frames: 0..<480)
+    return live.readings
+}
+
+// A 60 mph shot from the tester spot at a net leaning back `lean` degrees, read from the net's corners with the height.
+private func filmLeaningNet(lean: Double, height: Double?, aim: Vec3 = lowShot) throws -> [ShotReading] {
+    let camera = phone(at: testerSpot), corners = leaningNetCorners(camera, lean: lean)
+    let shot = puckSpots(mph: 60, aim: aim, release: 0.5, camera: camera)
+    return try filmNet(followingLive(corners, Heard(), lane: shotStrip(shot), height: height), corners: corners, shot: shot)
 }
 
 // The small strip, stretched to cover the pretend shots after the camera turns.
