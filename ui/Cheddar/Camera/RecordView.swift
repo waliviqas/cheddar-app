@@ -9,8 +9,6 @@ struct RecordView: View {
     @State private var model: RecordViewModel
     @State private var dragFrom: (finger: CGPoint, dot: CGPoint)?  // where the finger went down, and where its corner was then
     @GestureState private var dragged: Int?  // the corner under the finger, so its ring shows a crosshair; clears itself when the drag ends or is cut off
-    @State private var askingHeight = false
-    @State private var heightText = ""  // what the player is typing for the phone's height, in inches
     @Environment(\.dismiss) private var dismiss
 
     private static let screen = "screen"
@@ -45,19 +43,6 @@ struct RecordView: View {
                 .padding(16)
                 .allowsHitTesting(false)
             }
-        }
-        .alert("How high is your phone?", isPresented: $askingHeight) {
-            TextField("Inches", text: $heightText)
-                .keyboardType(.decimalPad)
-            Button("Cancel", role: .cancel) {}
-            if model.lensHeight != nil {
-                Button("Don't use a height", role: .destructive) { model.setLensHeight(nil) }
-            }
-            Button("Save") {
-                if let inches = Double(heightText.replacingOccurrences(of: ",", with: ".")) { model.setLensHeight(inches) }
-            }
-        } message: {
-            Text("Measure in inches from the ground your net sits on, straight up to the middle of the camera lens.")
         }
         .task {
             UIApplication.shared.isIdleTimerDisabled = true  // nobody touches a phone on a tripod, so it would lock mid-session
@@ -177,8 +162,8 @@ struct RecordView: View {
         }
     }
 
-    // The big red circle that starts filming the session, with the phone's height above it. A phone that can't read while
-    // it films gets a note instead, since nothing is read after Stop.
+    // The big red circle that starts filming the session. A phone that can't read while it films gets a note instead, since
+    // nothing is read after Stop.
     private var recordButton: some View {
         VStack {
             Spacer()
@@ -186,8 +171,6 @@ struct RecordView: View {
                 cameraUnavailable
             } else if !model.recorder.handsOverFrames {
                 cantReadWhileFilming
-            } else {
-                heightButton
             }
             Button {
                 model.record()
@@ -200,21 +183,6 @@ struct RecordView: View {
             .disabled(!model.cameraReady || !model.recorder.handsOverFrames)
             .padding(.bottom, 32)
         }
-    }
-
-    // The phone's measured height, or a nudge to add it. Tapping it asks for the number.
-    private var heightButton: some View {
-        Button {
-            heightText = model.lensHeight.map { String(format: "%g", $0) } ?? ""
-            askingHeight = true
-        } label: {
-            Text(model.lensHeight.map { "Phone height \(String(format: "%g", $0)) inches · Change" } ?? "Add your phone's height")
-                .font(.footnote)
-                .foregroundStyle(.primary)
-                .padding(8)
-                .background(.ultraThinMaterial, in: Capsule())
-        }
-        .padding(.bottom, 8)
     }
 
     private var cantReadWhileFilming: some View {

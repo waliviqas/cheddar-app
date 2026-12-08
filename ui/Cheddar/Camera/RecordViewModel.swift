@@ -31,10 +31,6 @@ final class RecordViewModel {
     private var screen = CGSize.zero
     private var bends = (left: 0.0, right: 0.0)  // how round the locked net's top corners are, in inches
     private var live: LiveSpeeds?  // says each speed while filming
-    // How high the phone's lens is above the ground the net stands on, in inches, measured once by the player and kept for
-    // every session. None means the camera math works the height out from the net.
-    private(set) var lensHeight = UserDefaults.standard.object(forKey: RecordViewModel.lensHeightKey) as? Double
-    private static let lensHeightKey = "lensHeightInches"
     let recorder = ShotRecorder()
     private let onSession: ((Session) -> Void)?  // nil for a guest
 
@@ -134,24 +130,12 @@ final class RecordViewModel {
         phase = .ready
     }
 
-    // Keeps the measured height for every session from now on. A number that can't be a phone's height (outside 1 to 120
-    // inches) is ignored, and nil goes back to working the height out from the net.
-    func setLensHeight(_ inches: Double?) {
-        if let inches {
-            guard (1.0...120).contains(inches) else { return }
-            UserDefaults.standard.set(inches, forKey: Self.lensHeightKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: Self.lensHeightKey)
-        }
-        lensHeight = inches
-    }
-
     // Starts filming the session, saying each speed as it's read.
     func record() {
         phase = .recording
         live = nil
         if let corners, let lens = PhoneLens.lens(fieldOfView: recorder.fieldOfView) {
-            live = LiveSpeeds(corners: corners, lens: lens, height: lensHeight)
+            live = LiveSpeeds(corners: corners, lens: lens)
         }
         SpeedVoice.shared.startRecording()
         recorder.beginRecording(live: live) { [weak self] url in
