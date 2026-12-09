@@ -3,7 +3,8 @@ import SwiftUI
 /*
 This screen's only job is: where the pucks went. The big net shows every session together, or the one session
 picked in the row below it, and the numbers follow the pick. Tap a dot to watch that shot, hold it to see
-which shot it was, and tap or hold a square to lift its dots out when they crowd each other.
+which shot it was, and tap or hold a square to lift its dots out when they crowd each other. Before the first
+session it's the same screen with no dots.
 */
 struct ShotMapView: View {
     @Environment(SessionStore.self) private var store
@@ -21,11 +22,7 @@ struct ShotMapView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if store.sessions.isEmpty {
-                NoSessionsYet()
-            } else {
-                shotMap
-            }
+            shotMap
         }
         .overlayPreferenceValue(NetBounds.self) { anchor in
             if let popped, let anchor {

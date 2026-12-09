@@ -5,7 +5,7 @@ This view's only job is: the top row of every onboarding screen. A back arrow, a
 each screen so the player can see the end coming.
 */
 struct OnboardingHeader: View {
-    static let screens = 16   // the last onboarding screen; Home comes after it
+    static let screens = 8   // Let It Rip is 1, the paywall is 8 and last; Home comes after it
     let screen: Int
     let onBack: () -> Void
 
