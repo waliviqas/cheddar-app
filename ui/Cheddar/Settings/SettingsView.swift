@@ -1,24 +1,21 @@
 import SwiftUI
 
 /*
-This screen's only job is: the Account tab. A guest gets only "Sign Up to Save Your Sessions", which opens the Apple and
-Google buttons; a guest has no name, since nothing about a guest is kept. A signed-in player gets Name, which changes
-what Cheddar calls them, and Delete My Account, which asks first and then deletes the account for good. Everyone gets
-Help & Support and Privacy Policy, which open the published support page and policy.
+This screen's only job is: the Settings tab. Everyone gets Help & Support and Privacy Policy, which open the published
+support page and policy. A signed-in player also gets Name, which changes what Cheddar calls them, and Delete My
+Account, which asks first and then deletes the account for good.
 */
 struct SettingsView: View {
     private static let support = URL(string: "https://docs.google.com/document/d/e/2PACX-1vTS_yZmMI-W6_znwcgq-BYkM9RnuT-k0muKr5wiRqhZx2QXmba2yuyf3Nm_Tpi7nTfL8OY0CyKZ91i8/pub")!
     private static let privacyPolicy = URL(string: "https://docs.google.com/document/d/e/2PACX-1vRzMh6ZFsBRFw38WBs9eGx4JQ2JlxwA4y2kK8pQZhhQJtuChhxiFFvmrVeS8-VkkgiwX1brfY_wARHw/pub")!
 
     var guest = false
-    let onSignedIn: () -> Void
     let onAccountDeleted: () -> Void
 
     @Environment(PlayerName.self) private var player
     @Environment(SessionStore.self) private var store
     @State private var renaming = false
     @State private var newName = ""
-    @State private var signingIn = false
     @State private var asking = false
     @State private var deleting = false
     @State private var problem: String?
@@ -28,16 +25,6 @@ struct SettingsView: View {
             Theme.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 12) {
                 if guest {
-                    Button { signingIn = true } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                            Text("Sign Up to Save Your Sessions")
-                            Spacer()
-                            chevron
-                        }
-                        .foregroundStyle(.white)
-                        .accountRow()
-                    }
                     supportRow
                     privacyRow
                 } else {
@@ -80,14 +67,7 @@ struct SettingsView: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
         }
-        .navigationTitle("Account")
-        .sheet(isPresented: $signingIn) {
-            LoginView(showsGuest: false) {
-                signingIn = false
-                onSignedIn()
-            } onGuest: {}
-            .presentationDragIndicator(.visible)
-        }
+        .navigationTitle("Settings")
         .alert("What should we call you?", isPresented: $renaming) {
             TextField("Your name", text: $newName)
                 .textInputAutocapitalization(.words)

@@ -10,6 +10,7 @@
 		DEC0DE000000000000000001 /* CVPipeline in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000002 /* CVPipeline */; };
 		DEC0DE000000000000000020 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000021 /* Supabase */; };
 		DEC0DE000000000000000023 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000024 /* GoogleSignIn */; };
+		DEC0DE000000000000000026 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000027 /* RevenueCat */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 				DEC0DE000000000000000001 /* CVPipeline in Frameworks */,
 				DEC0DE000000000000000020 /* Supabase in Frameworks */,
 				DEC0DE000000000000000023 /* GoogleSignIn in Frameworks */,
+				DEC0DE000000000000000026 /* RevenueCat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -73,6 +75,7 @@
 				DEC0DE000000000000000002 /* CVPipeline */,
 				DEC0DE000000000000000021 /* Supabase */,
 				DEC0DE000000000000000024 /* GoogleSignIn */,
+				DEC0DE000000000000000027 /* RevenueCat */,
 			);
 			productName = Cheddar;
 			productReference = DEC0DE000000000000000003 /* Cheddar.app */;
@@ -107,6 +110,7 @@
 				DEC0DE00000000000000000E /* XCLocalSwiftPackageReference "../backend" */,
 				DEC0DE000000000000000022 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				DEC0DE000000000000000025 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				DEC0DE000000000000000028 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
 			);
 			productRefGroup = DEC0DE000000000000000007 /* Products */;
 			projectDirPath = "";
@@ -360,6 +364,14 @@
 				minimumVersion = 10.1.0;
 			};
 		};
+		DEC0DE000000000000000028 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -376,6 +388,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = DEC0DE000000000000000025 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
 			productName = GoogleSignIn;
+		};
+		DEC0DE000000000000000027 /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DEC0DE000000000000000028 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

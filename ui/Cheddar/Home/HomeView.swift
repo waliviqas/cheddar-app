@@ -2,21 +2,22 @@ import SwiftUI
 
 /*
 This screen's only job is: the home page and its tab bar, so the player can switch between Home, Shot Map, Sessions
-and Account. A guest gets only the speed reader: Shot Map and Sessions show a lock and "Sign up to save your sessions". Start
-Session on the Home tab opens the turn-your-phone screen, which opens the camera, sideways. Closing the camera comes
-back here; a signed-in player's finished recording is logged as a session and opens on the Sessions tab. The top of
-Home greets the player by name.
+and Settings. Without Cheddar Pro a player gets only the speed reader: Shot Map and Sessions show a lock and a button
+that opens the paywall. Start Session on the Home tab opens the turn-your-phone screen, which opens the camera,
+sideways. Closing the camera comes back here; a Cheddar Pro player's finished recording is logged as a session and
+opens on the Sessions tab. The top of Home greets the player by name.
 */
 enum Route: Hashable {
     case session(Session.ID)
 }
 
 struct HomeView: View {
-    var guest = false                 // only the speed reader, and nothing is kept
-    var onSignedIn: () -> Void = {}   // a guest signed up from the Account tab
+    var guest = false                 // no account
     var onSignedOut: () -> Void = {}
 
     @Environment(PlayerName.self) private var player
+    @Environment(CheddarPro.self) private var pro
+    @State private var paywall = false
     @State private var store = SessionStore()
     @State private var sessionsPath: [Route] = []
     @State private var turning = false
@@ -47,8 +48,8 @@ struct HomeView: View {
             .tag(Tab.home)
 
             NavigationStack {
-                if guest {
-                    LockedView(title: "Shot Map")
+                if !pro.active {
+                    LockedView(title: "Shot Map") { paywall = true }
                 } else {
                     ShotMapView()
                 }
@@ -57,8 +58,8 @@ struct HomeView: View {
             .tag(Tab.shotMap)
 
             NavigationStack(path: $sessionsPath) {
-                if guest {
-                    LockedView(title: "Sessions")
+                if !pro.active {
+                    LockedView(title: "Sessions") { paywall = true }
                 } else {
                     SessionsView()
                         .navigationDestination(for: Route.self) { route in
@@ -75,16 +76,19 @@ struct HomeView: View {
             .tag(Tab.sessions)
 
             NavigationStack {
-                SettingsView(guest: guest, onSignedIn: onSignedIn, onAccountDeleted: onSignedOut)
+                SettingsView(guest: guest, onAccountDeleted: onSignedOut)
             }
-            .tabItem { Label("Account", systemImage: "person.crop.circle") }
+            .tabItem { Label("Settings", systemImage: "gearshape.fill") }
             .tag(Tab.account)
         }
         .environment(store)
         .environment(\.speedRange, store.speedRange)
         .tint(Theme.cheddar)
         .onAppear { store.load() }
-        .onChange(of: guest) { store.load() }  // a guest who signs up gets their own saved sessions
+        .fullScreenCover(isPresented: $paywall) {
+            PaywallView(inOnboarding: false) { paywall = false } onBack: { paywall = false }
+                .environment(pro)
+        }
         .fullScreenCover(isPresented: $turning) {
             TurnPhoneView {
                 turnSideways()
@@ -99,10 +103,10 @@ struct HomeView: View {
         }
     }
 
-    // A signed-in player's session is logged and opens on the Sessions tab. A guest's isn't kept: the camera shows its
-    // speeds instead.
+    // A Cheddar Pro player's session is logged and opens on the Sessions tab. Anyone else's isn't kept: the camera shows
+    // its speeds instead.
     private var keepSession: ((Session) -> Void)? {
-        guard !guest else { return nil }
+        guard pro.active else { return nil }
         return { session in
             store.log(session)
             sessionsPath = [.session(session.id)]
@@ -115,4 +119,5 @@ struct HomeView: View {
 #Preview {
     HomeView()
         .environment(PlayerName())
+        .environment(CheddarPro())
 }

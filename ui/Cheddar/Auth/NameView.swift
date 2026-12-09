@@ -1,8 +1,9 @@
 import SwiftUI
 
 /*
-This screen's only job is: ask a newly signed-in player what Cheddar should call them, and save it to their account.
-It shows after the first sign-in with Apple or Google, whenever the account has no name yet.
+This screen's only job is: ask what Cheddar should call the player. It shows right after paying for Cheddar Pro, and
+after the first sign-in with Apple or Google, whenever there's no name yet. Signed in, the name goes on their account;
+otherwise it stays on this phone.
 */
 struct NameView: View {
     @Environment(PlayerName.self) private var player

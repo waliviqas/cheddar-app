@@ -3,8 +3,9 @@ import Observation
 import Supabase
 
 /*
-This class's only job is: keep the list of logged sessions, newest first. A signed-in player's list is saved in a file
-on this phone, one file per player, so it's still there after the app closes. A guest's sessions are never kept.
+This class's only job is: keep the list of logged sessions, newest first. The list is saved in a file on this phone, so
+it's still there after the app closes: one file per signed-in player, and one for a player without an account. Only
+Cheddar Pro sessions are logged; a signed-in player's are also sent to Supabase.
 */
 @MainActor
 @Observable
@@ -13,11 +14,10 @@ final class SessionStore {
     private(set) var justLogged: Session.ID?
     private var file: URL?
 
-    // Reads the signed-in player's saved sessions; a guest has none.
+    // Reads the saved sessions of whoever is signed in, or of this phone when no one is.
     func load() {
-        file = supabase.auth.currentUser.map {
-            URL.applicationSupportDirectory.appending(path: "Sessions/\($0.id.uuidString).json")
-        }
+        let name = supabase.auth.currentUser?.id.uuidString ?? "this-phone"
+        file = URL.applicationSupportDirectory.appending(path: "Sessions/\(name).json")
         sessions = file.flatMap { try? JSONDecoder().decode([Session].self, from: Data(contentsOf: $0)) } ?? []
     }
 
@@ -25,7 +25,7 @@ final class SessionStore {
         sessions.insert(session, at: 0)
         justLogged = session.id
         save()
-        Task { try? await SessionUpload.send(session) }
+        if supabase.auth.currentUser != nil { Task { try? await SessionUpload.send(session) } }
     }
 
     // After the account is deleted: its sessions, their videos and their shot clips are deleted too, from this phone

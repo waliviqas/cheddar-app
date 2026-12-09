@@ -4,10 +4,12 @@ import SwiftUI
 This file's only job is: pick the first screen. Until the player signs in with Apple or Google or continues as a
 guest, every time the app opens: the opening animation, then Let It Rip, then "Where do you shoot?" once they press
 it, then "Guess How Fast You Shoot", then "Tap and Shoot", then "Try It Now", then the shot map (their try, or
-the tutorial's shot), then "What's Your Goal?", then the login page. I Have an Account goes straight to the login page with only Apple and Google, no guest option.
-Then "What should we call you?" if they have no name yet; then the home page. A guest skips the name and gets only the
-speed reader; nothing about them is kept, so the next time the app opens they see the login page again. A guest can
-sign up from the home page. Deleting the account goes back to Let It Rip.
+the tutorial's shot), then "What's Your Goal?", then the paywall. Paying or Not Now both go straight to the home page,
+and the onboarding is never shown again. Paying first asks "What should we call you?". Cheddar Pro unlocks the Shot
+Map and Sessions tabs; without it they're locked.
+I Have an Account goes straight to the login page with only Apple and Google, no guest option, then "What should we
+call you?" if they have no name yet, then the home page.
+Deleting the account goes back to Let It Rip.
 Once they're in, the opening animation only plays when they come back from more than three hours away. Over Let It
 Rip it lands on the same logo, so it just swaps over and only the button fades in; over the home page it fades away.
 */
@@ -28,15 +30,17 @@ struct AppFlow: View {
     @State private var triedShots: [Shot] = []   // read during "Try It Now"; none shows the tutorial's shot
     @State private var sawShotMap = false   // went past the first shot map, same timing as pressedLetItRip
     @State private var setGoal = false   // went past "What's Your Goal?", same timing as pressedLetItRip
+    @AppStorage("onboarded") private var onboarded = false   // went past the paywall once, paid or not
+    @State private var pro = CheddarPro()
 
     private static let awayForIntro: TimeInterval = 3 * 60 * 60
 
-    private var loggedIn: Bool { signedIn || guest }
+    private var loggedIn: Bool { signedIn || guest || onboarded }   // past the welcome screens
 
     // Decided before the first frame, so the page underneath never flashes before the animation.
     init() {
         let defaults = UserDefaults.standard
-        let loggedIn = supabase.auth.currentSession != nil
+        let loggedIn = supabase.auth.currentSession != nil || defaults.bool(forKey: "onboarded")
         let away = Date().timeIntervalSince1970 - defaults.double(forKey: "lastLeft")
         _intro = State(initialValue: !loggedIn || away > Self.awayForIntro)
     }
@@ -87,11 +91,15 @@ struct AppFlow: View {
                 } onBack: {
                     withAnimation(.easeInOut(duration: 0.3)) { sawShotMap = false }
                 }
+            } else if !loggedIn && pressedLetItRip {
+                PaywallView {
+                    withAnimation(.easeInOut(duration: 0.3)) { onboarded = true }
+                } onBack: {
+                    withAnimation(.easeInOut(duration: 0.3)) { setGoal = false }
+                }
             } else if !loggedIn {
                 LoginView(introPlaying: intro, showsGuest: !hasAccount, returning: hasAccount, onBack: {
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        if hasAccount { hasAccount = false } else { setGoal = false }
-                    }
+                    withAnimation(.easeInOut(duration: 0.3)) { hasAccount = false }
                 }) {
                     signedIn = true
                     player.reload()
@@ -99,16 +107,13 @@ struct AppFlow: View {
                     guest = true
                     player.forget()
                 }
-            } else if !guest, player.name == nil {
+            } else if signedIn || pro.active, player.name == nil {
                 NameView()
             } else {
-                HomeView(guest: guest) {
-                    signedIn = true
-                    guest = false
-                    Task { await player.keepGuestName() }
-                } onSignedOut: {
+                HomeView(guest: !signedIn) {
                     signedIn = false
                     guest = false
+                    onboarded = false
                     pressedLetItRip = false
                     hasAccount = false
                     pickedSpot = false
@@ -128,6 +133,8 @@ struct AppFlow: View {
             }
         }
         .environment(player)
+        .environment(pro)
+        .task { await pro.follow() }
         .onAppear { lastLeft = Date().timeIntervalSince1970 }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
