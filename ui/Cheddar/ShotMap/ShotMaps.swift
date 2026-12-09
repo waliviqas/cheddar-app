@@ -37,6 +37,7 @@ struct NetMapView: View {
                         dot(for: shot, index: index, scale: scale * (tidy[index]?.fit ?? 1))
                             .opacity(popped != nil && inCell(shot, popped!) ? 0 : 1)
                             .position(point)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))   // a dot added with animation pops in
                     }
                 }
                 if let holding, let callout, let point = points[holding] {

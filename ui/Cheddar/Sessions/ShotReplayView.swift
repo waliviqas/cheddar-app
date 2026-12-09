@@ -10,10 +10,13 @@ Upright, the numbers sit under the video; sideways, beside it.
 struct ShotReplayView: View {
     let shot: Shot
     let session: Session?   // the session the shot is from, so its full video can open at this shot
+    var clipURL: URL? = nil   // a clip that ships in the app, for the onboarding's tutorial shot
 
     // A clip kept in iCloud comes back to the phone before it plays.
     var body: some View {
-        if let clip = shot.clip.flatMap(SavedVideos.url) {
+        if let clipURL {
+            ReplayScreen(shot: shot, session: session, clip: clipURL)
+        } else if let clip = shot.clip.flatMap(SavedVideos.url) {
             DownloadedVideo(url: clip) { ReplayScreen(shot: shot, session: session, clip: $0) }
         } else {
             ReplayScreen(shot: shot, session: session, clip: nil)

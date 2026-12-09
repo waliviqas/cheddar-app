@@ -33,9 +33,11 @@ final class RecordViewModel {
     private var live: LiveSpeeds?  // says each speed while filming
     let recorder = ShotRecorder()
     private let onSession: ((Session) -> Void)?  // nil for a guest
+    private let onGuestShots: (([Shot]) -> Void)?  // the onboarding's try: its shots go on to the first shot map
 
-    init(onSession: ((Session) -> Void)?) {
+    init(onSession: ((Session) -> Void)?, onGuestShots: (([Shot]) -> Void)? = nil) {
         self.onSession = onSession
+        self.onGuestShots = onGuestShots
     }
 
     // The net's outline on the screen, once all 4 corners are in: where the reader is following the net while filming,
@@ -186,6 +188,7 @@ final class RecordViewModel {
                 onSession(Session(id: id, date: .now, shots: shots, duration: length, video: video))
             } else {
                 try? FileManager.default.removeItem(at: url)
+                onGuestShots?(shots)
                 phase = .result(shots.compactMap(\.mph))
             }
         }

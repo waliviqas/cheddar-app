@@ -13,8 +13,8 @@ struct RecordView: View {
 
     private static let screen = "screen"
 
-    init(onSession: ((Session) -> Void)?) {
-        _model = State(initialValue: RecordViewModel(onSession: onSession))
+    init(onSession: ((Session) -> Void)?, onGuestShots: (([Shot]) -> Void)? = nil) {
+        _model = State(initialValue: RecordViewModel(onSession: onSession, onGuestShots: onGuestShots))
     }
 
     var body: some View {

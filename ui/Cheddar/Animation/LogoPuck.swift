@@ -12,11 +12,18 @@ struct LogoPuck {
     var roll = LogoPuck.logoRoll             // radians the puck is tipped on screen
     var spin = 0.0                           // radians the camera has gone round it: 0 is the logo's view, π/2 from behind
     var lines = 0.0                          // 0 … 1: how far the logo's speed lines have grown out the back
+    var shadow = 0.0                         // 0 … 1: how dark the logo's shadow under the puck is
 
     static let logoElevation = asin(100 / 270.5)
     static let logoRoll = -10 * Double.pi / 180
     static let logoFaceCenter = CGPoint(x: 503.6 / 1024, y: 408.7 / 1024)  // as a share of the logo's size
     static let logoFaceRadius = 270.5 / 1024                                 // as a share of the logo's size
+
+    // The puck just as the logo picture shows it, speed lines and shadow included, for a logo this size centered here.
+    static func logo(at center: CGPoint, size: CGFloat) -> LogoPuck {
+        LogoPuck(center: CGPoint(x: center.x + (logoFaceCenter.x - 0.5) * size, y: center.y + (logoFaceCenter.y - 0.5) * size),
+                 radius: logoFaceRadius * size, lines: 1, shadow: 1)
+    }
 
     func draw(in context: GraphicsContext) {
         guard radius > 0.5 else { return }
@@ -27,6 +34,7 @@ struct LogoPuck {
 
         let up = sin(elevation), side = cos(elevation)
         let r = Self.r, b = r * up, drop = Self.thickness * side
+        if shadow > 0 { ctx.fill(Path(ellipseIn: Self.shadowOval), with: .color(.black.opacity(0.35 * shadow))) }
         if lines > 0 { drawLines(ctx) }
 
         let hull = Self.silhouette(r: r, b: b, drop: drop)
@@ -140,6 +148,7 @@ struct LogoPuck {
     private static let r = 270.5
     private static let thickness = 172.8
     private static let outline = 13.5
+    private static let shadowOval = CGRect(x: -250, y: 250, width: 500, height: 80)   // straight below the face, 35% black
 
     // Top face spots: where they sit on the face (p across, q toward the camera) and how big.
     private static let spots: [(p: Double, q: Double, rp: Double, rq: Double)] = [

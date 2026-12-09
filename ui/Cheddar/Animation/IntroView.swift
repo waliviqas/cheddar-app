@@ -53,18 +53,9 @@ struct IntroView: View {
         return now.timeIntervalSince(start)
     }
 
-    static var showsPuckLate: Bool {
-        #if DEBUG
-        return noLogo
-        #else
-        return false
-        #endif
-    }
-
     #if DEBUG
-    // For lining shots up: launch with -introAt 2.2 to hold the intro at that second, -introNoLogo YES to leave the logo out.
+    // For lining shots up: launch with -introAt 2.2 to hold the intro at that second.
     static let pinned = UserDefaults.standard.double(forKey: "introAt")
-    static let noLogo = UserDefaults.standard.bool(forKey: "introNoLogo")
     #endif
 }
 
@@ -89,19 +80,13 @@ private struct IntroFrame: View {
                     .opacity(shadow.opacity)
             }
             Canvas { context, _ in shot.puck?.draw(in: context) }
+                .shadow(color: Theme.cheddar.opacity(0.25 * shot.finish), radius: shot.finish > 0 ? 30 : 0)   // no blur until it lands
             if let mouse = shot.mouse {
                 CheeseMouse(pose: mouse.pose)
                     .scaleEffect(mouse.scale)
                     .position(mouse.center)
                     .opacity(mouse.opacity)
             }
-            Image("Logo")
-                .resizable()
-                .frame(width: 150, height: 150)
-                .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
-                .shadow(color: Theme.cheddar.opacity(0.25 * shot.logoOpacity), radius: 30)
-                .opacity(shot.logoOpacity)
-                .position(shot.logo)
             Text("CHEDDAR")
                 .font(Theme.display(56))
                 .foregroundStyle(.white)
@@ -125,7 +110,7 @@ private struct IntroShot {
     var mouse: MousePlacement?
     var mouseShadow: ShadowPlacement?
     var logo = CGPoint.zero
-    var logoOpacity = 0.0
+    var finish = 0.0   // 0 … 1: the logo's shadow and glow coming in once the puck has landed
     var nameOpacity = 0.0
 
     init(t: Double, size: CGSize) {
@@ -133,8 +118,9 @@ private struct IntroShot {
         let focal = (h / 2) / tan(World.fieldOfView / 2)
         logo = BrandSpot.logo(in: size)
         fade = Ease.out(span(t, 0, 0.14))
-        let face = CGPoint(x: logo.x - 75 + LogoPuck.logoFaceCenter.x * 150, y: logo.y - 75 + LogoPuck.logoFaceCenter.y * 150)
-        let landed = LogoPuck.logoFaceRadius * 150
+        finish = Ease.out(span(t, 2.28, 2.52))
+        nameOpacity = Ease.out(span(t, 2.45, 2.80))
+        let landed = LogoPuck.logo(at: logo, size: BrandSpot.logoSize)
         let close = focal * World.puckRadius / World.chase   // the puck's size once the camera's caught it
         let middle = CGPoint(x: w / 2, y: h / 2)
 
@@ -146,16 +132,11 @@ private struct IntroShot {
             let v = Ease.inOut(span(t, Self.chaseEnd, Self.orbitEnd))
             puck = LogoPuck(center: middle, radius: close * (1 + 0.05 * sin(.pi * v)), elevation: LogoPuck.logoElevation,
                             roll: LogoPuck.logoRoll * v, spin: .pi / 2 * (1 - v))
-        } else if t < 2.7 || IntroView.showsPuckLate {
+        } else {
             let v = Ease.inOut(span(t, Self.orbitEnd, Self.settleEnd))
-            puck = LogoPuck(center: blend(middle, face, v), radius: close + (landed - close) * v,
-                            lines: Ease.out(span(t, Self.orbitEnd, Self.settleEnd - 0.08)))
+            puck = LogoPuck(center: blend(middle, landed.center, v), radius: close + (landed.radius - close) * v,
+                            lines: Ease.out(span(t, Self.orbitEnd, Self.settleEnd - 0.08)), shadow: finish)
         }
-        logoOpacity = Ease.out(span(t, 2.28, 2.52))
-        nameOpacity = Ease.out(span(t, 2.45, 2.80))
-        #if DEBUG
-        if IntroView.noLogo { logoOpacity = 0; nameOpacity = 0 }
-        #endif
     }
 
     private mutating func placePuck(cam: Cam, t: Double, focal: Double) {
@@ -318,6 +299,7 @@ private func blend(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ x: Double) -> SIMD3
 // Where the logo and CHEDDAR sit at the end of the intro and on the Let It Rip page, so one hands off to the other
 // without a jump. Measured on the whole screen, safe areas included.
 enum BrandSpot {
+    static let logoSize: CGFloat = 240   // the logo picture's size; with no square, only its puck, lines and shadow show
     static let nameBelowLogo: CGFloat = 123
 
     static func logo(in size: CGSize) -> CGPoint {

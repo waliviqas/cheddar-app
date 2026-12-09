@@ -9,11 +9,13 @@ This screen's only job is: let the player sign in with Apple or Google, so their
 or continue as a guest, which gives only the speed reader and keeps nothing. Apple's or Google's signed note goes to
 Supabase, which makes the account. A guest can come back here from the home page to sign up, without the guest option.
 The logo sits where the opening animation leaves it, so the animation lands here and CHEDDAR turns into
-"Save your progress".
+"Save your progress". For a player who pressed I Have an Account, CHEDDAR stays and a sign-in line sits under it.
 */
 struct LoginView: View {
     var introPlaying = false   // the opening animation is still on top
     var showsGuest = true
+    var returning = false   // pressed I Have an Account
+    var onBack: (() -> Void)?   // the back arrow shows only when there's a page to go back to
     let onLoggedIn: () -> Void
     let onGuest: () -> Void
 
@@ -26,36 +28,46 @@ struct LoginView: View {
             let logo = BrandSpot.logo(in: geo.size)
             ZStack {
                 Theme.background
-                Image("Logo")
-                    .resizable()
-                    .frame(width: 150, height: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                Canvas { context, _ in LogoPuck.logo(at: logo, size: BrandSpot.logoSize).draw(in: context) }
                     .shadow(color: Theme.cheddar.opacity(0.25), radius: 30)
-                    .position(logo)
                 Text("CHEDDAR")
                     .font(Theme.display(56))
                     .foregroundStyle(.white)
                     .position(x: logo.x, y: logo.y + BrandSpot.nameBelowLogo)
-                    .opacity(introPlaying ? 1 : 0)
+                    .opacity(introPlaying || returning ? 1 : 0)
                     .animation(.easeOut(duration: 0.2), value: introPlaying)
                 // Waits for CHEDDAR to be gone so the two never sit on top of each other.
                 VStack(spacing: 8) {
-                    Text("Save your progress")
-                        .font(Theme.display(34))
-                        .foregroundStyle(.white)
-                    Text("Sign up to save your sessions.")
+                    if !returning {
+                        Text("Save your progress")
+                            .font(Theme.display(34))
+                            .foregroundStyle(.white)
+                    }
+                    Text(returning ? "Sign in to get your sessions." : "Sign up to save your sessions.")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.6))
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 28)
-                .position(x: logo.x, y: logo.y + 75 + 18 + 38)
+                .position(x: logo.x, y: logo.y + (returning ? BrandSpot.nameBelowLogo + 52 : 75 + 18 + 38))
                 .opacity(introPlaying ? 0 : 1)
                 .animation(.easeOut(duration: 0.4).delay(0.2), value: introPlaying)
             }
         }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) { buttons }
+        .overlay(alignment: .topLeading) {
+            if let onBack {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                }
+                .padding(.leading, 12)
+                .opacity(introPlaying ? 0 : 1)
+            }
+        }
     }
 
     // Back on Dec 8, 2026: the home page and policy are on waliviqas.github.io and Google sign-in is published.
