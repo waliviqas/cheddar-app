@@ -106,8 +106,8 @@ struct HomeView: View {
         }
     }
 
-    // A Cheddar Pro player's session is logged and opens on the Sessions tab. Anyone else's isn't kept: the camera shows
-    // its speeds instead.
+    // A Cheddar Pro player's session is logged and opens on the Sessions tab. Anyone else's isn't kept: the camera goes
+    // back to the record button.
     private var keepSession: ((Session) -> Void)? {
         guard pro.active else { return nil }
         return { session in

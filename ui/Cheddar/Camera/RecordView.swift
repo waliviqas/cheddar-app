@@ -78,8 +78,8 @@ struct RecordView: View {
             ProgressView("Saving your shots…")
                 .padding(24)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        case .result(let speeds):
-            ResultView(speeds: speeds) { model.reset() }
+        case .noShots:
+            ResultView { model.reset() }
         }
     }
 

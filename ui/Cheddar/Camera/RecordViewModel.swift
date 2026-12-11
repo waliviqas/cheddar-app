@@ -8,7 +8,7 @@ import SwiftUI
 This class's only job is: run the record screen's story — placing the net's 4 corners, filming the session while saying
 each speed out loud as it's read, keeping exactly those shots after Stop without reading the video again, and handing back
 the session with a slow-mo clip of each shot and a small copy of its video kept. A phone that can't read while it films
-can't record. A guest's session isn't handed back or kept; the screen shows its speeds.
+can't record. A guest's session isn't handed back or kept; after Stop the record button comes back.
 */
 @MainActor
 @Observable
@@ -18,7 +18,7 @@ final class RecordViewModel {
         case ready      // corners set; the record button is up
         case recording
         case analyzing
-        case result([Double])  // each shot's speed, for a guest; none means no shots were found
+        case noShots    // a Pro player's session read no shots
     }
 
     private(set) var phase: Phase = .tapping
@@ -164,8 +164,8 @@ final class RecordViewModel {
     }
 
     // Keeps the shots said while filming, with a clip of each, and discards the video. Nothing reads the video again. A
-    // signed-in player's session is handed back; a guest sees each shot's speed, and anyone with no shots read sees that
-    // none were found.
+    // Pro player's session is handed back, or they're told no shots were found; a guest goes straight back to the record
+    // button.
     private func analyze(_ url: URL) {
         phase = .analyzing
         Task {
@@ -189,7 +189,7 @@ final class RecordViewModel {
             } else {
                 try? FileManager.default.removeItem(at: url)
                 onGuestShots?(shots)
-                phase = .result(shots.compactMap(\.mph))
+                phase = onSession == nil ? .ready : .noShots
             }
         }
     }
