@@ -1,13 +1,13 @@
 import SwiftUI
 
 /*
-This screen's only job is: welcome the player and send them on with Let It Rip, or to sign-in with I Have an Account.
+This screen's only job is: welcome the player and send them on with Let It Rip. There's no sign-in for now, so
+there's no I Have an Account button.
 The logo and CHEDDAR sit exactly where the opening animation leaves them, so the animation lands on this page.
 */
 struct LandingView: View {
     var introPlaying = false   // the opening animation is still on top; the buttons wait for it
     let onGetStarted: () -> Void
-    let onHaveAccount: () -> Void
 
     var body: some View {
         GeometryReader { geo in
@@ -33,13 +33,6 @@ struct LandingView: View {
                         .padding(.vertical, 16)
                         .background(Theme.cheddar, in: Capsule())
                 }
-                Button(action: onHaveAccount) {
-                    Text("I Have an Account")
-                        .font(.headline)
-                        .foregroundStyle(.white.opacity(0.75))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                }
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 12)
@@ -50,5 +43,5 @@ struct LandingView: View {
 }
 
 #Preview {
-    LandingView {} onHaveAccount: {}
+    LandingView {}
 }

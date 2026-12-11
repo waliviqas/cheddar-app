@@ -1,14 +1,13 @@
 import SwiftUI
 
 /*
-This file's only job is: pick the first screen. Until the player signs in with Apple or Google or continues as a
-guest, every time the app opens: the opening animation, then Let It Rip, then "Where do you shoot?" once they press
+This file's only job is: pick the first screen. Until the player gets past the paywall, every time the app opens: the opening animation, then Let It Rip, then "Where do you shoot?" once they press
 it, then "Guess How Fast You Shoot", then "Tap and Shoot", then "Try It Now", then the shot map (their try, or
 the tutorial's shot), then "What's Your Goal?", then the paywall. Paying or Not Now both go straight to the home page,
 and the onboarding is never shown again. Paying first asks "What should we call you?". Cheddar Pro unlocks the Shot
 Map and Sessions tabs; without it they're locked.
-I Have an Account goes straight to the login page with only Apple and Google, no guest option, then "What should we
-call you?" if they have no name yet, then the home page.
+There's no way to sign in for now: Apple rejected 1.1 because I Have an Account led to Sign in with Apple and then
+asked for a name (Guideline 4), so that button is gone. Players who signed in on 1.0 stay signed in.
 Deleting the account goes back to Let It Rip.
 Once they're in, the opening animation only plays when they come back from more than three hours away. Over Let It
 Rip it lands on the same logo, so it just swaps over and only the button fades in; over the home page it fades away.
@@ -22,7 +21,6 @@ struct AppFlow: View {
     @State private var intro: Bool
     @State private var leftApp = false
     @State private var pressedLetItRip = false   // since the app opened or the animation last played
-    @State private var hasAccount = false   // pressed I Have an Account, same timing as pressedLetItRip
     @State private var pickedSpot = false   // answered "Where do you shoot?", same timing as pressedLetItRip
     @State private var guessed = false   // went past "Guess How Fast You Shoot", same timing as pressedLetItRip
     @State private var sawHowItWorks = false   // went past "Tap and Shoot", same timing as pressedLetItRip
@@ -48,11 +46,9 @@ struct AppFlow: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()   // behind every page, so a fade between two pages never dims
-            if !loggedIn && !pressedLetItRip && !hasAccount {
+            if !loggedIn && !pressedLetItRip {
                 LandingView(introPlaying: intro) {
                     withAnimation(.easeInOut(duration: 0.3)) { pressedLetItRip = true }
-                } onHaveAccount: {
-                    hasAccount = true
                 }
             } else if !loggedIn && pressedLetItRip && !pickedSpot {
                 WhereView {
@@ -97,16 +93,6 @@ struct AppFlow: View {
                 } onBack: {
                     withAnimation(.easeInOut(duration: 0.3)) { setGoal = false }
                 }
-            } else if !loggedIn {
-                LoginView(introPlaying: intro, showsGuest: !hasAccount, returning: hasAccount, onBack: {
-                    withAnimation(.easeInOut(duration: 0.3)) { hasAccount = false }
-                }) {
-                    signedIn = true
-                    player.reload()
-                } onGuest: {
-                    guest = true
-                    player.forget()
-                }
             } else if signedIn || pro.active, player.name == nil {
                 NameView()
             } else {
@@ -115,7 +101,6 @@ struct AppFlow: View {
                     guest = false
                     onboarded = false
                     pressedLetItRip = false
-                    hasAccount = false
                     pickedSpot = false
                     guessed = false
                     sawHowItWorks = false
@@ -153,7 +138,6 @@ struct AppFlow: View {
         let now = Date().timeIntervalSince1970
         if !loggedIn {
             pressedLetItRip = false   // the animation lands on Let It Rip again
-            hasAccount = false
             pickedSpot = false
             guessed = false
             sawHowItWorks = false

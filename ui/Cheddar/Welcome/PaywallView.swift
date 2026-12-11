@@ -25,8 +25,8 @@ struct PaywallView: View {
     @State private var askingNotNow = false
 
     private var package: Package? { yearly ? offering?.annual : offering?.monthly }
-    private var yearlyPrice: String { offering?.annual.map { "\($0.storeProduct.localizedPriceString) a year" } ?? "$79.99 a year" }
-    private var monthlyPrice: String { offering?.monthly.map { "\($0.storeProduct.localizedPriceString) a month" } ?? "$9.99 a month" }
+    private var yearlyPrice: String { offering?.annual.map { "\($0.storeProduct.localizedPriceString) a year" } ?? "$59.99 a year" }
+    private var monthlyPrice: String { offering?.monthly.map { "\($0.storeProduct.localizedPriceString) a month" } ?? "$7.99 a month" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
