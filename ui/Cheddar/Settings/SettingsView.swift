@@ -6,8 +6,8 @@ support page and policy. A signed-in player also gets Name, which changes what C
 Account, which asks first and then deletes the account for good.
 */
 struct SettingsView: View {
-    private static let support = URL(string: "https://docs.google.com/document/d/e/2PACX-1vTS_yZmMI-W6_znwcgq-BYkM9RnuT-k0muKr5wiRqhZx2QXmba2yuyf3Nm_Tpi7nTfL8OY0CyKZ91i8/pub")!
-    private static let privacyPolicy = URL(string: "https://docs.google.com/document/d/e/2PACX-1vRzMh6ZFsBRFw38WBs9eGx4JQ2JlxwA4y2kK8pQZhhQJtuChhxiFFvmrVeS8-VkkgiwX1brfY_wARHw/pub")!
+    private static let support = URL(string: "https://cheddarhockey.com/support/")!
+    private static let privacyPolicy = URL(string: "https://cheddarhockey.com/privacy/")!
 
     var guest = false
     let onAccountDeleted: () -> Void
