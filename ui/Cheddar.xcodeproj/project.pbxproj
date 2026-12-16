@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		DEC0DE000000000000000001 /* CVPipeline in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000002 /* CVPipeline */; };
+		DEC0DE000000000000000040 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000041 /* Logging */; };
 		DEC0DE000000000000000020 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000021 /* Supabase */; };
 		DEC0DE000000000000000023 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000024 /* GoogleSignIn */; };
 		DEC0DE000000000000000026 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = DEC0DE000000000000000027 /* RevenueCat */; };
@@ -27,6 +28,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DEC0DE000000000000000001 /* CVPipeline in Frameworks */,
+				DEC0DE000000000000000040 /* Logging in Frameworks */,
 				DEC0DE000000000000000020 /* Supabase in Frameworks */,
 				DEC0DE000000000000000023 /* GoogleSignIn in Frameworks */,
 				DEC0DE000000000000000026 /* RevenueCat in Frameworks */,
@@ -73,6 +75,7 @@
 			name = Cheddar;
 			packageProductDependencies = (
 				DEC0DE000000000000000002 /* CVPipeline */,
+				DEC0DE000000000000000041 /* Logging */,
 				DEC0DE000000000000000021 /* Supabase */,
 				DEC0DE000000000000000024 /* GoogleSignIn */,
 				DEC0DE000000000000000027 /* RevenueCat */,
@@ -378,6 +381,10 @@
 		DEC0DE000000000000000002 /* CVPipeline */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CVPipeline;
+		};
+		DEC0DE000000000000000041 /* Logging */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Logging;
 		};
 		DEC0DE000000000000000021 /* Supabase */ = {
 			isa = XCSwiftPackageProductDependency;
