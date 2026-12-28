@@ -31,10 +31,6 @@ struct RecordView: View {
         .overlay(alignment: .top) {
             if model.phase == .tapping {
                 VStack(spacing: 8) {
-                    Text(cornerHint)
-                        .font(.footnote)
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: Capsule())
                     Text("Whole net and your shooting spot in view")
                         .font(.footnote)
                         .padding(8)
@@ -54,15 +50,6 @@ struct RecordView: View {
         }
     }
 
-    // What the player does next while setting the net.
-    private var cornerHint: String {
-        if model.taps.count < 4 { return "Tap the 4 corners of the net · \(model.taps.count) of 4" }
-        if model.locking { return "Finding the net…" }
-        if model.netLocked {
-            return model.netSnapped ? "Locked on the net · tap the check" : "Couldn't find the posts · drag the dots onto their inside corners"
-        }
-        return "Drag the red dots onto the inside corners of the posts"
-    }
 
     // Picks which control to show for the moment the screen is in.
     @ViewBuilder
@@ -107,6 +94,8 @@ struct RecordView: View {
                 }
             }
             .coordinateSpace(.named(Self.screen))
+            .onAppear { model.setScreen(geometry.size) }
+            .onChange(of: geometry.size) { _, size in model.setScreen(size) }
         }
         .ignoresSafeArea()
         .onChange(of: dragged) { before, now in
@@ -127,39 +116,35 @@ struct RecordView: View {
             .onEnded { _ in dragFrom = nil }
     }
 
-    // Undo takes back the last corner; the check, once all 4 are in, sets them and brings up the record button.
+    // A gold ring where the check will be, spinning while it calibrates, with what the camera sees over it. Once the net
+    // locks, the ring turns into the check, which sets the corners and brings up the record button.
     private var cornerButtons: some View {
-        VStack {
+        VStack(spacing: 8) {
             Spacer()
             if !model.cameraReady {
                 cameraUnavailable
             }
-            HStack(spacing: 24) {
-                if !model.taps.isEmpty {
-                    Button { model.undo() } label: {
-                        Image(systemName: "arrow.uturn.backward")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-                    .accessibilityLabel("Undo")
-                }
-                if model.taps.count == 4 {
-                    Button { model.confirmCorners() } label: {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundStyle(Theme.navy)
-                            .frame(width: 76, height: 76)
-                            .background(Theme.cheddar, in: Circle())
-                    }
-                    .disabled(!model.netLocked)
-                    .opacity(model.netLocked ? 1 : 0.4)
-                    .accessibilityLabel("Done")
-                }
+            if let words = model.ringWords {
+                Text(words)
+                    .font(.footnote)
+                    .padding(8)
+                    .background(.ultraThinMaterial, in: Capsule())
             }
-            .padding(.bottom, 32)
+            if model.netLocked && model.taps.count == 4 {
+                Button { model.confirmCorners() } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(Theme.navy)
+                        .frame(width: 76, height: 76)
+                        .background(Theme.cheddar, in: Circle())
+                }
+                .transition(.scale.combined(with: .opacity))  // the ring pops into the check
+                .accessibilityLabel("Done")
+            } else {
+                CalibratingRing(spinning: model.taps.isEmpty && model.calibration.words == .calibrating)
+            }
         }
+        .padding(.bottom, 32)
     }
 
     // The big red circle that starts filming the session. A phone that can't read while it films gets a note instead, since
@@ -229,4 +214,29 @@ struct RecordView: View {
 
 #Preview {
     RecordView { _ in }
+}
+
+// The gold ring in the check's spot: spinning while the record screen calibrates, still while it waits for the whole net.
+private struct CalibratingRing: View {
+    let spinning: Bool
+    @State private var turned = false
+
+    var body: some View {
+        Circle()
+            .stroke(.white.opacity(0.22), lineWidth: 5)
+            .overlay {
+                Circle()
+                    .trim(from: 0, to: 0.3)
+                    .stroke(Theme.cheddar, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(turned ? 360 : 0))
+                    .opacity(spinning ? 1 : 0)
+            }
+            .padding(2.5)
+            .background(Theme.navy.opacity(0.35), in: Circle())
+            .frame(width: 76, height: 76)
+            .onAppear {
+                withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { turned = true }
+            }
+            .accessibilityLabel(spinning ? "Calibrating" : "Waiting for the whole net")
+    }
 }

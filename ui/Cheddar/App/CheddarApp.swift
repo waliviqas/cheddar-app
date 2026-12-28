@@ -12,6 +12,10 @@ struct CheddarApp: App {
     init() {
         // RevenueCat's public key for the App Store app. Public by design: it ships inside the app.
         Purchases.configure(withAPIKey: "appl_MusVxPwygPjwQXaCCYQLzUToUeO")
+        Task.detached(priority: .utility) {  // so the record screen can find the net at once
+            ModelCorners.load()
+            DotModelCorners.load()
+        }
     }
 
     var body: some Scene {

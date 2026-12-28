@@ -27,6 +27,7 @@ final class RecordViewModel {
     private(set) var netLocked = false  // the dots make a real 6×4 net, so Record can come up
     private(set) var netSnapped = false  // the locked dots were snapped onto the posts, not just kept where they were placed
     private(set) var locking = false
+    private(set) var calibration = CalibratingWords()  // what the record screen says while it finds the net on its own
     private var lockAttempts = 0
     private var screen = CGSize.zero
     private var bends = (left: 0.0, right: 0.0)  // how round the locked net's top corners are, in inches
@@ -57,11 +58,57 @@ final class RecordViewModel {
         ScreenTaps.corners(taps.map { Vec2($0.x, $0.y) }, screen: Vec2(screen.width, screen.height))
     }
 
-    // Turns the camera on and readies the voice and the net finder when the screen appears.
+    // Turns the camera on, readies the voice and both net models, and starts looking for the net when the screen appears.
     func start() async {
         SpeedVoice.shared.start()
-        Task.detached(priority: .utility) { ModelCorners.load() }
+        Task.detached(priority: .utility) {
+            ModelCorners.load()
+            DotModelCorners.load()
+        }
+        calibration = CalibratingWords()
         cameraReady = await recorder.start()
+        findNet()
+    }
+
+    // The size of the screen the corners are shown on, so corners found before any tap land in the right place.
+    func setScreen(_ screen: CGSize) {
+        self.screen = screen
+    }
+
+    // The words over the ring: what the camera sees of the net, or Calibrated once the net is locked. None while the player
+    // is placing corners by hand.
+    var ringWords: String? {
+        if netLocked { return CalibratingWords.Words.calibrated.text }
+        return taps.isEmpty ? calibration.words.text : nil
+    }
+
+    // Looks for the net about 5 times a second until it's found or the player taps. When the dot model is sure of the
+    // whole net, the 4 dots land on its corners, locked.
+    private func findNet() {
+        guard cameraReady, phase == .tapping, taps.isEmpty else { return }
+        let attempt = lockAttempts
+        recorder.nextFrame { frame in
+            let look = frame.map { DotModelCorners.look(in: $0) } ?? .outOfView
+            Task { @MainActor [weak self] in
+                guard let self, attempt == self.lockAttempts, self.phase == .tapping, self.taps.isEmpty else { return }
+                guard case .found(let found) = look, self.screen != .zero else {
+                    if case .found = look {} else { self.calibration.add(look) }
+                    try? await Task.sleep(for: .seconds(0.2))
+                    if attempt == self.lockAttempts { self.findNet() }
+                    return
+                }
+                let screen = Vec2(self.screen.width, self.screen.height)
+                self.calibration.add(look)
+                self.netSnapped = true
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {  // the rings glide onto the corners
+                    self.taps = found.map {
+                        let point = ScreenTaps.screenPoint(of: $0, screen: screen)
+                        return CGPoint(x: point.x, y: point.y)
+                    }
+                    self.netLocked = true
+                }
+            }
+        }
     }
 
     // Adds a corner where the player tapped, up to 4, and snaps all 4 onto the net once they're in.
@@ -79,11 +126,12 @@ final class RecordViewModel {
         stopLocking()
     }
 
-    // Takes back the last corner.
+    // Takes back the last corner. With none left, the camera looks for the net again.
     func undo() {
         guard phase == .tapping, !taps.isEmpty else { return }
         taps.removeLast()
         stopLocking()
+        findNet()
     }
 
     // Unlocks the net and drops any lock still being worked out, so it can't land on dots the player has since moved.
@@ -158,6 +206,7 @@ final class RecordViewModel {
 
     // Turns the camera off when the screen goes away.
     func stop() {
+        lockAttempts += 1  // drops any look for the net still being worked out
         live?.stop()
         SpeedVoice.shared.stopRecording()
         recorder.stop()

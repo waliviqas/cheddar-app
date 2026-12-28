@@ -7,7 +7,7 @@ starts from the real corners. The model's boxes are shares of the picture measur
 video pixels measured from the top-left.
 */
 public enum FoundCorners {
-    static let labels = ["topLeft", "topRight", "bottomRight", "bottomLeft"]  // the model's names, in the taps' order
+    public static let labels = ["topLeft", "topRight", "bottomRight", "bottomLeft"]  // the model's names, in the taps' order
 
     // The middle of a box the model found, in video pixels.
     public static func spot(of box: CGRect, in frame: Vec2) -> Vec2 {

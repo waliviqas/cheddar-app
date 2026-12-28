@@ -58,11 +58,11 @@ public enum NetCorners {
     }
 
     // Fits a straight line, then refits it without the points that sit far from the rest.
-    static func robustLine(_ points: [(t: Double, v: Double)]) -> Line? {
+    static func robustLine(_ points: [(t: Double, v: Double)], minimum: Int = 10) -> Line? {
         var kept = points
         var line = Line()
         for _ in 0..<4 {
-            guard kept.count >= 10 else { return nil }
+            guard kept.count >= minimum else { return nil }
             let fit = Solver.polyfit(kept.map(\.t), kept.map(\.v), degree: 1)
             line = Line(a: fit[0], b: fit[1])
             let misses = kept.map { abs($0.v - line.at($0.t)) }
