@@ -2,7 +2,8 @@ import SwiftUI
 
 /*
 This screen's only job is: show how Cheddar works, the step after "Where do you shoot?". A short video plays over and
-over: a finger taps the net's four corners on the phone, the player shoots, and the phone says the speed.
+over: the phone calibrates on the net by itself, a finger taps the check and Record, the player shoots, and the phone
+says the speed.
 */
 struct HowItWorksView: View {
     let onNext: () -> Void
@@ -28,7 +29,7 @@ struct HowItWorksView: View {
             // card while hidden, so nothing jumps when the next one taps in.
             VStack(spacing: 12) {
                 step(1, "Park your phone halfway between the net and shooting spot")
-                step(2, "Tap the net's 4 corners")
+                step(2, "Wait for calibration")
                 step(3, "Let it rip! Cheddar shouts your speed")
             }
             .padding(.horizontal, 20)
